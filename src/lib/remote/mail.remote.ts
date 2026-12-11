@@ -42,6 +42,16 @@ function orderFolders(folders: Folder[]): FolderItem[] {
 	const rest = visible
 		.filter((f) => !special.includes(f))
 		.sort((a, b) => a.path.localeCompare(b.path, undefined, { sensitivity: 'base' }));
+	// Count only ancestors that are shown, so a child of a hidden parent (Gmail's
+	// unselectable `[Gmail]`) isn't indented under whatever folder precedes it.
+	const paths = new Set(visible.map((f) => f.path));
+	const depthOf = (f: Folder) => {
+		const parts = f.path.split(f.delimiter);
+		let depth = 0;
+		for (let i = 1; i < parts.length; i++)
+			if (paths.has(parts.slice(0, i).join(f.delimiter))) depth++;
+		return depth;
+	};
 	const item = (f: Folder, depth: number): FolderItem => ({
 		id: f.id,
 		name: f.name,
@@ -53,7 +63,7 @@ function orderFolders(folders: Folder[]): FolderItem[] {
 	});
 	return [
 		...special.map((f) => item(f, 0)),
-		...rest.map((f) => item(f, f.path.split(f.delimiter).length - 1))
+		...rest.map((f) => item(f, depthOf(f)))
 	];
 }
 
