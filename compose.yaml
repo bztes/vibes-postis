@@ -1,0 +1,17 @@
+# Settings go into a .env file next to this file, see .env.example.
+
+services:
+  postis:
+    image: ghcr.io/bztes/vibes-postis:latest
+    restart: unless-stopped
+    environment:
+      - ORIGIN
+      - APP_SECRET
+      - BLOB_CACHE_MB
+    ports:
+      - '${PORT:-3000}:3000'
+    volumes:
+      # Users, mail accounts and settings: back this up
+      - ${DATA_DIR:-./data}:/data
+      # Message index and message files: rebuildable, safe to delete
+      - ${CACHE_DIR:-./cache}:/cache

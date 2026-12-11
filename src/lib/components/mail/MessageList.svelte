@@ -1,0 +1,125 @@
+<script lang="ts">
+	import PaperclipIcon from '@lucide/svelte/icons/paperclip';
+	import StarIcon from '@lucide/svelte/icons/star';
+	import ReplyIcon from '@lucide/svelte/icons/reply';
+	import type { MessageItem } from '#lib/remote/mail.remote.js';
+	import { displayName, displayNames, listDate } from '#lib/format.js';
+
+	let {
+		messages,
+		hrefFor,
+		selectedId,
+		showRecipients,
+		hasMore,
+		onmore,
+		onflag
+	}: {
+		messages: MessageItem[];
+		hrefFor: (m: MessageItem) => string;
+		selectedId: number | null;
+		/** Sent/Drafts: show who it went to instead of the sender */
+		showRecipients: boolean;
+		hasMore: boolean;
+		onmore: () => void;
+		onflag: (m: MessageItem, flagged: boolean) => void;
+	} = $props();
+
+	const now = new Date();
+
+	/**
+	 * Calls onmore while the end of the list is in view. Recreated whenever the
+	 * list grows (`count`), because an observer only reports changes and the end
+	 * may still be visible after more messages arrived.
+	 */
+	const sentinel = (count: number) => (node: HTMLElement) => {
+		void count;
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((e) => e.isIntersecting)) onmore();
+			},
+			{ rootMargin: '400px' }
+		);
+		observer.observe(node);
+		return () => observer.disconnect();
+	};
+
+	function scrollIntoView(node: HTMLElement, selected: boolean) {
+		if (selected) node.scrollIntoView({ block: 'nearest' });
+	}
+</script>
+
+<ul class="divide-y divide-zinc-100">
+	{#each messages as m (m.id)}
+		{@const selected = m.id === selectedId}
+		<li class="group relative" {@attach (node: HTMLElement) => scrollIntoView(node, selected)}>
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- hrefFor builds on resolve() -->
+			<a
+				href={hrefFor(m)}
+				class={[
+					'block py-2.5 pr-10 pl-5',
+					selected ? 'bg-indigo-50' : 'hover:bg-zinc-50',
+					!m.seen &&
+						'before:absolute before:top-4 before:left-2 before:size-1.5 before:rounded-full before:bg-indigo-500'
+				]}
+				aria-current={selected ? 'true' : undefined}
+			>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+				<div class="flex items-baseline gap-2">
+					<span
+						class={[
+							'min-w-0 flex-1 truncate text-sm',
+							m.seen ? 'text-zinc-700' : 'font-semibold text-zinc-900'
+						]}
+					>
+						{showRecipients
+							? `To: ${displayNames(m.to)}`
+							: displayName(m.from[0]) || '(unknown sender)'}
+					</span>
+					{#if m.ids.length > 1}
+						<span
+							class="shrink-0 text-xs text-zinc-500 tabular-nums"
+							aria-label="{m.ids.length} messages"
+						>
+							{m.ids.length}
+						</span>
+					{/if}
+					<time class="shrink-0 text-xs text-zinc-500 tabular-nums" datetime={m.date.toISOString()}>
+						{listDate(m.date, now)}
+					</time>
+				</div>
+				<div class="mt-0.5 flex items-center gap-1.5">
+					{#if m.answered}<ReplyIcon
+							class="size-3.5 shrink-0 text-zinc-400"
+							aria-label="Replied"
+						/>{/if}
+					<span
+						class={['min-w-0 flex-1 truncate text-sm', m.seen ? 'text-zinc-500' : 'text-zinc-800']}
+					>
+						{m.subject || '(no subject)'}
+					</span>
+					{#if m.hasAttachments}
+						<PaperclipIcon class="size-3.5 shrink-0 text-zinc-400" aria-label="Has attachments" />
+					{/if}
+				</div>
+			</a>
+			<button
+				class={[
+					'absolute top-2 right-2 grid size-7 place-items-center rounded-md hover:bg-zinc-100',
+					m.flagged
+						? 'text-amber-500'
+						: 'text-zinc-300 opacity-0 group-hover:opacity-100 focus:opacity-100'
+				]}
+				aria-label={m.flagged ? 'Remove star' : 'Star'}
+				aria-pressed={m.flagged}
+				onclick={() => onflag(m, !m.flagged)}
+			>
+				<StarIcon class={['size-4', m.flagged && 'fill-current']} />
+			</button>
+		</li>
+	{/each}
+</ul>
+{#if hasMore}
+	<div class="py-4 text-center text-xs text-zinc-400" {@attach sentinel(messages.length)}>
+		Loading older messages…
+	</div>
+{/if}
