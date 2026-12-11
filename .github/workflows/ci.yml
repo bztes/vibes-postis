@@ -25,7 +25,10 @@ jobs:
       - run: pnpm lint
 
       # Server-side unit tests only: the browser project needs playwright browsers.
+      # totp.ts imports the db, which loads the env schema; APP_SECRET is required there.
       - run: pnpm vitest --run --project server
+        env:
+          APP_SECRET: ci-only-test-secret-not-used-in-production
 
   # Makes sure the image still builds; it is only pushed on release.
   # amd64 only: building arm64 under QEMU is slow, the release build covers it.
