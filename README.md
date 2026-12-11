@@ -37,3 +37,7 @@ Open `http://<server>:3000`, create the first login, then add a mail account und
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[AGPL-3.0-or-later](LICENSE)
