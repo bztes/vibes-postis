@@ -40,7 +40,7 @@ jobs:
       - id: version
         if: steps.changesets.outputs.published == 'true'
         env:
-          PACKAGES: ${{ steps.changesets.outputs.publishedPackages }}
+          PACKAGES: ${{ steps.changesets.outputs.published-packages }}
         run: echo "version=$(jq -r '.[] | select(.name == "@bztes/vibes-postis") | .version' <<< "$PACKAGES")" >> "$GITHUB_OUTPUT"
 
   docker:
