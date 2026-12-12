@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CopyIcon from '@lucide/svelte/icons/copy';
 	import ForwardIcon from '@lucide/svelte/icons/forward';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import ReplyIcon from '@lucide/svelte/icons/reply';
@@ -7,7 +8,7 @@
 	import type { ThreadMessage } from '#lib/remote/mail.remote.js';
 	import { displayName, formatAddress, fullDate, listDate } from '#lib/format.js';
 	import { composeHref } from '#lib/paths.js';
-	import { Badge, Button, Spinner } from '#lib/components/ui/index.js';
+	import { Badge, Button, Spinner, contextmenu, type MenuEntry } from '#lib/components/ui/index.js';
 	import MessageBody from './MessageBody.svelte';
 
 	let {
@@ -24,6 +25,32 @@
 
 	const sender = $derived(m.from[0]);
 	const recipients = $derived([...m.to, ...m.cc]);
+	const canReplyAll = $derived(recipients.length > 1 || m.cc.length > 0);
+
+	const menu = (): MenuEntry[] => [
+		...(m.draft
+			? [{ label: 'Edit draft', icon: PencilIcon, href: composeHref({ draft: m.id }) }]
+			: [
+					{ label: 'Reply', icon: ReplyIcon, href: composeHref({ reply: m.id }) },
+					canReplyAll && {
+						label: 'Reply all',
+						icon: ReplyAllIcon,
+						href: composeHref({ reply: m.id, all: true })
+					},
+					{ label: 'Forward', icon: ForwardIcon, href: composeHref({ forward: m.id }) }
+				]),
+		'separator',
+		{
+			label: m.flagged ? 'Remove star' : 'Star',
+			icon: StarIcon,
+			onselect: () => onflag(m.id, !m.flagged)
+		},
+		sender && {
+			label: 'Copy sender address',
+			icon: CopyIcon,
+			onselect: () => void navigator.clipboard.writeText(sender.address)
+		}
+	];
 </script>
 
 <section
@@ -32,7 +59,10 @@
 		open ? 'border-line bg-surface shadow-xs' : 'border-line bg-raised/60'
 	]}
 >
-	<div class="flex items-start gap-3 px-3 py-3 sm:px-5">
+	<div
+		class="flex items-start gap-3 rounded-t-xl px-3 py-3 data-menu-open:bg-raised sm:px-5"
+		{@attach contextmenu(menu)}
+	>
 		<button
 			type="button"
 			class="flex min-w-0 flex-1 items-start gap-3 text-left"
@@ -110,7 +140,7 @@
 				<Button size="sm" variant="ghost" href={composeHref({ reply: m.id })}>
 					<ReplyIcon /> Reply
 				</Button>
-				{#if recipients.length > 1 || m.cc.length}
+				{#if canReplyAll}
 					<Button size="sm" variant="ghost" href={composeHref({ reply: m.id, all: true })}>
 						<ReplyAllIcon /> Reply all
 					</Button>

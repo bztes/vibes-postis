@@ -10,7 +10,7 @@
 	import Sidebar from '#lib/components/mail/Sidebar.svelte';
 	import { Nav, setNav } from '#lib/components/nav.svelte.js';
 	import { composeHref } from '#lib/paths.js';
-	import { button } from '#lib/components/ui/styles.js';
+	import { ContextMenu, button } from '#lib/components/ui/index.js';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -33,6 +33,8 @@
 </script>
 
 <svelte:window {onkeydown} />
+
+<ContextMenu />
 
 <div class="flex h-dvh overflow-hidden">
 	{#if nav.open}

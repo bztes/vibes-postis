@@ -2,9 +2,15 @@
 	import { tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
+	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
+	import CircleXIcon from '@lucide/svelte/icons/circle-x';
 	import FolderInputIcon from '@lucide/svelte/icons/folder-input';
+	import ForwardIcon from '@lucide/svelte/icons/forward';
 	import MailIcon from '@lucide/svelte/icons/mail';
 	import MailOpenIcon from '@lucide/svelte/icons/mail-open';
+	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import ReplyIcon from '@lucide/svelte/icons/reply';
+	import ReplyAllIcon from '@lucide/svelte/icons/reply-all';
 	import StarIcon from '@lucide/svelte/icons/star';
 	import XIcon from '@lucide/svelte/icons/x';
 	import {
@@ -19,7 +25,7 @@
 	} from '#lib/remote/mail.remote.js';
 	import { composeHref, viewHref } from '#lib/paths.js';
 	import type { View } from '#lib/schemas.js';
-	import { Alert, Button, EmptyState, Spinner } from '#lib/components/ui/index.js';
+	import { Alert, Button, EmptyState, Spinner, type MenuEntry } from '#lib/components/ui/index.js';
 	import MenuButton from '#lib/components/MenuButton.svelte';
 	import Conversation from './Conversation.svelte';
 	import MessageList from './MessageList.svelte';
@@ -103,8 +109,10 @@
 	/** What list actions apply to: the checked conversations, else the open one. */
 	const targets = $derived(checked.length ? checked : opened);
 
+	/** a row opens in the composer, as a draft */
+	const rowsAreDrafts = $derived(isDrafts && !results);
 	const hrefFor = (m: MessageItem) =>
-		isDrafts && !results ? composeHref({ draft: m.id }) : viewHref(view, m.id) + query;
+		rowsAreDrafts ? composeHref({ draft: m.id }) : viewHref(view, m.id) + query;
 
 	function open(id?: number, replace = false) {
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved path + query string
@@ -189,6 +197,78 @@
 	}
 
 	const markSeen = (ids: number[]) => run(() => setFlags({ ids, seen: true }));
+
+	/** A row's context menu: for the whole selection if the row is part of it. */
+	function rowMenu(m: MessageItem): MenuEntry[] {
+		const isChecked = checkedIds.has(m.id);
+		const items = isChecked && checked.length > 1 ? checked : [m];
+		const one = items.length === 1;
+		const flagged = items.every((x) => x.flagged);
+		const unseen = items.some((x) => !x.seen);
+		return [
+			!one && { heading: `${items.length} selected` },
+			...(!one
+				? []
+				: rowsAreDrafts
+					? [{ label: 'Edit draft', icon: PencilIcon, href: composeHref({ draft: m.id }) }]
+					: [
+							{
+								label: 'Reply',
+								icon: ReplyIcon,
+								shortcut: 'R',
+								href: composeHref({ reply: m.id })
+							},
+							{
+								label: 'Reply all',
+								icon: ReplyAllIcon,
+								shortcut: 'A',
+								href: composeHref({ reply: m.id, all: true })
+							},
+							{
+								label: 'Forward',
+								icon: ForwardIcon,
+								shortcut: 'F',
+								href: composeHref({ forward: m.id })
+							}
+						]),
+			'separator',
+			...moveActions(use).map((a) => ({
+				label: a.label,
+				icon: a.icon,
+				shortcut: a.key?.toUpperCase(),
+				danger: a.to === 'trash',
+				onselect: () => move(a.to, items)
+			})),
+			{
+				label: 'Move to…',
+				icon: FolderInputIcon,
+				shortcut: 'V',
+				onselect: () => pickFolder(items)
+			},
+			'separator',
+			{
+				label: flagged ? 'Remove star' : 'Star',
+				icon: StarIcon,
+				shortcut: 'S',
+				onselect: () => flagItems(items, !flagged)
+			},
+			{
+				label: unseen ? 'Mark as read' : 'Mark as unread',
+				icon: unseen ? MailOpenIcon : MailIcon,
+				shortcut: unseen ? undefined : 'U',
+				onselect: () => markItems(items, unseen)
+			},
+			'separator',
+			isChecked
+				? {
+						label: one ? 'Deselect' : 'Clear selection',
+						icon: CircleXIcon,
+						shortcut: one ? 'X' : 'Esc',
+						onselect: () => (one ? check(m, false) : checkedIds.clear())
+					}
+				: { label: 'Select', icon: CircleCheckIcon, shortcut: 'X', onselect: () => check(m, false) }
+		];
+	}
 
 	function onkeydown(e: KeyboardEvent) {
 		const target = e.target as HTMLElement;
@@ -383,6 +463,7 @@
 					checked={checkedIds}
 					selecting={checked.length > 0}
 					oncheck={check}
+					menu={rowMenu}
 				/>
 			{:else if results}
 				<p class="p-8 text-center text-sm text-muted">Nothing found</p>
