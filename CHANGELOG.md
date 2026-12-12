@@ -1,5 +1,33 @@
 # @bztes/vibes-postis
 
+## 0.2.0
+
+### Minor Changes
+
+- [`bffa2ca`](https://github.com/bztes/vibes-postis/commit/bffa2ca1e47f345bcfadfb45f66a4aea73167a36) Thanks [@bztes](https://github.com/bztes)! - Search every folder of an account from its own sidebar entry
+
+- [`bc2e7d5`](https://github.com/bztes/vibes-postis/commit/bc2e7d578703138e1ea055ee55627d20071e1b71) Thanks [@bztes](https://github.com/bztes)! - Dark mode and accent color schemes, shared with Tavla
+
+- [`849ab18`](https://github.com/bztes/vibes-postis/commit/849ab1881a4ff5b37a2c304c6bb7e29432f85707) Thanks [@bztes](https://github.com/bztes)! - Right-click menus on conversations and messages
+
+- [`fa2e34f`](https://github.com/bztes/vibes-postis/commit/fa2e34ff7b1d98d894ed4065b2d8e35836aa9d9d) Thanks [@bztes](https://github.com/bztes)! - Write mail in a formatting editor; messages are sent as Markdown, HTML and plain text
+
+- [`5b6f1e4`](https://github.com/bztes/vibes-postis/commit/5b6f1e4e277fa489e8c96be34b09d958243137ff) Thanks [@bztes](https://github.com/bztes)! - Move conversations to any folder (Move button, `v`, or drag onto the sidebar)
+
+- [`a5c2838`](https://github.com/bztes/vibes-postis/commit/a5c283800b4c6ece844962a439f595f3336a9a6e) Thanks [@bztes](https://github.com/bztes)! - Select multiple conversations (Ctrl/Shift-click, `x`, long-press on touch) and act on them together
+
+### Patch Changes
+
+- [`bbcf87a`](https://github.com/bztes/vibes-postis/commit/bbcf87afb0b30a78d8b6db57b54e86bfd37c78a4) Thanks [@bztes](https://github.com/bztes)! - Fix folder indentation when a parent folder is hidden (e.g. Gmail's `[Gmail]`)
+
+- [`7b35a16`](https://github.com/bztes/vibes-postis/commit/7b35a16b71cbb4c9f7e14956cad976fccf0f7b2c) Thanks [@bztes](https://github.com/bztes)! - Archive to All Mail on Gmail; no duplicate search results
+
+- [`e824a1e`](https://github.com/bztes/vibes-postis/commit/e824a1edad2b3addba5c8fdbd55be92571b0a5b4) Thanks [@bztes](https://github.com/bztes)! - Fix moving a conversation with the "Move to…" dialog
+
+- [`3d8228c`](https://github.com/bztes/vibes-postis/commit/3d8228ce57331015ad26d56965dd8f992033b97f) Thanks [@bztes](https://github.com/bztes)! - Show a spinner in the search box while a search runs
+
+- [`4d8d7e9`](https://github.com/bztes/vibes-postis/commit/4d8d7e91f8c857f777fdfed91c3258081dd1041e) Thanks [@bztes](https://github.com/bztes)! - Selection toolbar replaces the search box, so searching no longer clears a selection
+
 ## 0.1.0
 
 ### Minor Changes
