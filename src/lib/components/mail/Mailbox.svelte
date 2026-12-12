@@ -1,7 +1,13 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
+	import FolderInputIcon from '@lucide/svelte/icons/folder-input';
 	import LoaderCircleIcon from '@lucide/svelte/icons/loader-circle';
+	import MailIcon from '@lucide/svelte/icons/mail';
 	import MailOpenIcon from '@lucide/svelte/icons/mail-open';
+	import StarIcon from '@lucide/svelte/icons/star';
+	import XIcon from '@lucide/svelte/icons/x';
 	import {
 		loadOlder,
 		messages,
@@ -12,12 +18,13 @@
 		type MoveTarget
 	} from '#lib/remote/mail.remote.js';
 	import { composeHref, mailHref } from '#lib/paths.js';
-	import { Alert } from '#lib/components/ui/index.js';
+	import { Alert, Button } from '#lib/components/ui/index.js';
 	import MenuButton from '#lib/components/MenuButton.svelte';
 	import Conversation from './Conversation.svelte';
 	import MessageList from './MessageList.svelte';
 	import MoveDialog from './MoveDialog.svelte';
 	import SearchBox from './SearchBox.svelte';
+	import { isArchive, moveActions } from './actions.js';
 
 	let {
 		folderId,
@@ -35,7 +42,8 @@
 	const data = $derived(await messages({ folderId, limit }));
 	const results = $derived(search ? await searchMail({ folderId, ...search }) : null);
 	const list = $derived(results ? results.messages : data.messages);
-	const isDrafts = $derived(data.folder.specialUse === '\\Drafts');
+	const use = $derived(data.folder.specialUse);
+	const isDrafts = $derived(use === '\\Drafts');
 	// a conversation is selected through any of its messages
 	const index = $derived(
 		messageId === null ? -1 : list.findIndex((m) => m.id === messageId || m.ids.includes(messageId))
@@ -51,7 +59,47 @@
 	let error = $state('');
 	let backfillRequestedAt = $state(-1);
 	let searchBox = $state<{ focus: () => void }>();
-	let picking = $state(false);
+	/** what the open folder picker moves */
+	let picking = $state<MessageItem[] | null>(null);
+
+	/** checked conversations, by id; only those still in the list count */
+	const checkedIds = new SvelteSet<number>();
+	const checked = $derived(checkedIds.size ? list.filter((m) => checkedIds.has(m.id)) : []);
+	const allFlagged = $derived(checked.every((m) => m.flagged));
+	const anyUnseen = $derived(checked.some((m) => !m.seen));
+	/** where a shift-click range starts */
+	let anchor: number | null = null;
+
+	// a selection belongs to one folder or search
+	$effect.pre(() => {
+		void folderId;
+		void query;
+		untrack(() => checkedIds.clear());
+	});
+
+	function check(m: MessageItem, range: boolean) {
+		const on = !checkedIds.has(m.id);
+		// a range starts at the last row toggled, or at the open conversation
+		const start = checked.length ? anchor : (current?.id ?? null);
+		const from = range && start !== null ? list.findIndex((x) => x.id === start) : -1;
+		const to = list.findIndex((x) => x.id === m.id);
+		const items =
+			from >= 0 && to >= 0 ? list.slice(Math.min(from, to), Math.max(from, to) + 1) : [m];
+		for (const x of items) {
+			if (on) checkedIds.add(x.id);
+			else checkedIds.delete(x.id);
+		}
+		anchor = m.id;
+	}
+
+	function checkAll() {
+		if (checked.length === list.length) checkedIds.clear();
+		else for (const m of list) checkedIds.add(m.id);
+	}
+
+	const opened = $derived(current ? [current] : []);
+	/** What list actions apply to: the checked conversations, else the open one. */
+	const targets = $derived(checked.length ? checked : opened);
 
 	const hrefFor = (m: MessageItem) =>
 		isDrafts && !results ? composeHref({ draft: m.id }) : mailHref(folderId, m.id) + query;
@@ -85,30 +133,46 @@
 	}
 
 	/**
-	 * Archive/delete/move a conversation (the open one by default). If it is the
-	 * open one, go to the next right away, then tell the server.
+	 * Archive/delete/move conversations (the open one by default). If the open
+	 * one goes, open the next that stays right away, then tell the server.
 	 */
-	function move(to: MoveTarget, item: MessageItem | null = current) {
-		// already archived (Gmail's All Mail counts as the archive)
-		const use = data.folder.specialUse;
-		if (to === 'archive' && (use === '\\Archive' || use === '\\All')) return;
-		const ids = item?.ids ?? (messageId !== null ? [messageId] : []);
+	function move(to: MoveTarget, items = opened) {
+		if (to === 'archive' && isArchive(use)) return;
+		const ids = items.length ? items.flatMap((m) => m.ids) : messageId !== null ? [messageId] : [];
 		if (!ids.length) return;
 		if (messageId !== null && ids.includes(messageId)) {
-			const next = list[index + 1] ?? list[index - 1];
-			open(index >= 0 ? next?.id : undefined, true);
+			let next: MessageItem | undefined;
+			if (index >= 0) {
+				const gone = new Set(ids);
+				const stays = (m: MessageItem) => !m.ids.some((id) => gone.has(id));
+				next = list.slice(index + 1).find(stays) ?? list.slice(0, index).findLast(stays);
+			}
+			open(next?.id, true);
 		}
+		for (const m of items) checkedIds.delete(m.id);
 		void run(() => moveTo({ ids, to }));
 	}
 
-	/** Opens the folder picker for the open conversation. */
-	function pickFolder() {
-		if (messageId !== null) picking = true;
+	/** Opens the folder picker for these conversations (the open one if none is listed). */
+	function pickFolder(items: MessageItem[]) {
+		if (items.length || messageId !== null) picking = items;
 	}
 
 	/** Starring a conversation stars its newest message; unstarring clears them all. */
-	function flagItem(m: MessageItem, flagged: boolean) {
-		void run(() => setFlags({ ids: flagged ? [m.id] : m.ids, flagged }));
+	function flagItems(items: MessageItem[], flagged: boolean) {
+		const ids = items.flatMap((m) => (flagged ? [m.id] : m.ids));
+		void run(() => setFlags({ ids, flagged }));
+	}
+
+	/** Stars them all, or if they all are, unstars them. */
+	function toggleStar(items: MessageItem[]) {
+		if (items.length) flagItems(items, !items.every((m) => m.flagged));
+	}
+
+	/** Marking read covers every message; marking unread only the newest of each. */
+	function markItems(items: MessageItem[], seen: boolean) {
+		const ids = items.flatMap((m) => (seen ? m.ids : [m.id]));
+		void run(() => setFlags({ ids, seen }));
 	}
 
 	const flagMessage = (id: number, flagged: boolean) => run(() => setFlags({ ids: [id], flagged }));
@@ -147,18 +211,19 @@
 		const handlers: Record<string, () => void> = {
 			j: () => step(1),
 			k: () => step(-1),
-			e: () => move('archive'),
-			'#': () => move('trash'),
-			Delete: () => move('trash'),
-			v: pickFolder,
-			s: () => void (current && flagItem(current, !current.flagged)),
-			u: markUnread,
+			x: () => void (current && check(current, false)),
+			e: () => move('archive', targets),
+			'#': () => move('trash', targets),
+			Delete: () => move('trash', targets),
+			v: () => pickFolder(targets),
+			s: () => toggleStar(targets),
+			u: () => (checked.length ? markItems(checked, false) : markUnread()),
 			c: () => void goto(composeHref({ account: data.folder.accountId })),
 			r: () => reply({}),
 			a: () => reply({ all: true }),
 			f: () => reply({ forward: true }),
 			'/': () => searchBox?.focus(),
-			Escape: () => messageId !== null && open(undefined)
+			Escape: () => (checked.length ? checkedIds.clear() : messageId !== null && open(undefined))
 		};
 		const handler = handlers[e.key];
 		if (handler) {
@@ -179,7 +244,12 @@
 <svelte:window {onkeydown} />
 
 {#if picking}
-	<MoveDialog bind:open={picking} folderId={current?.folderId ?? folderId} onpick={move} />
+	{@const items = picking}
+	<MoveDialog
+		bind:open={() => true, (v) => void (v || (picking = null))}
+		folderId={items[0]?.folderId ?? folderId}
+		onpick={(to: number) => move(to, items)}
+	/>
 {/if}
 
 <div class="flex h-full">
@@ -207,6 +277,72 @@
 			</div>
 			<SearchBox bind:this={searchBox} {folderId} folderName={data.folder.name} {search} />
 		</header>
+		{#if checked.length}
+			<div
+				class="flex shrink-0 items-center gap-0.5 border-b border-zinc-100 bg-zinc-50 py-1 pr-2 pl-2.5"
+				role="toolbar"
+				aria-label="Selected conversations"
+			>
+				<input
+					type="checkbox"
+					class="size-4 cursor-pointer rounded border-zinc-300 accent-indigo-600"
+					aria-label="Select all"
+					checked={checked.length === list.length}
+					indeterminate={checked.length < list.length}
+					onchange={checkAll}
+				/>
+				<span class="mr-auto pl-2 text-sm text-zinc-700 tabular-nums">
+					{checked.length} selected
+				</span>
+				{#each moveActions(use) as a (a.to)}
+					<Button
+						variant="ghost"
+						size="icon"
+						onclick={() => move(a.to, checked)}
+						aria-label={a.label}
+						title={a.title}
+					>
+						<a.icon />
+					</Button>
+				{/each}
+				<Button
+					variant="ghost"
+					size="icon"
+					onclick={() => pickFolder(checked)}
+					aria-label="Move to…"
+					title="Move to… (v)"
+				>
+					<FolderInputIcon />
+				</Button>
+				<Button
+					variant="ghost"
+					size="icon"
+					onclick={() => toggleStar(checked)}
+					aria-label={allFlagged ? 'Remove star' : 'Star'}
+					title="{allFlagged ? 'Remove star' : 'Star'} (s)"
+				>
+					<StarIcon class={allFlagged ? 'fill-current text-amber-500' : ''} />
+				</Button>
+				<Button
+					variant="ghost"
+					size="icon"
+					onclick={() => markItems(checked, anyUnseen)}
+					aria-label={anyUnseen ? 'Mark as read' : 'Mark as unread'}
+					title={anyUnseen ? 'Mark as read' : 'Mark as unread (u)'}
+				>
+					{#if anyUnseen}<MailOpenIcon />{:else}<MailIcon />{/if}
+				</Button>
+				<Button
+					variant="ghost"
+					size="icon"
+					onclick={() => checkedIds.clear()}
+					aria-label="Clear selection"
+					title="Clear selection (Esc)"
+				>
+					<XIcon />
+				</Button>
+			</div>
+		{/if}
 		{#if error}
 			<div class="border-b border-zinc-100 p-3"><Alert tone="error">{error}</Alert></div>
 		{/if}
@@ -226,8 +362,12 @@
 					{showRecipients}
 					hasMore={!results && data.hasMore}
 					onmore={more}
-					onflag={flagItem}
-					onmove={move}
+					onflag={(m: MessageItem, flagged: boolean) => flagItems([m], flagged)}
+					onmove={(to: MoveTarget, m: MessageItem) =>
+						move(to, checkedIds.has(m.id) ? checked : [m])}
+					checked={checkedIds}
+					selecting={checked.length > 0}
+					oncheck={check}
 				/>
 			{:else if results}
 				<p class="p-8 text-center text-sm text-zinc-500">Nothing found</p>
@@ -252,7 +392,7 @@
 						id={messageId}
 						backHref={mailHref(folderId) + query}
 						onmove={move}
-						onpickfolder={pickFolder}
+						onpickfolder={() => pickFolder(opened)}
 						onflag={flagMessage}
 						onunread={markUnread}
 						onseen={markSeen}
@@ -279,8 +419,8 @@
 					<MailOpenIcon class="mx-auto mb-3 size-8" />
 					<p>Select a message</p>
 					<p class="mt-1 max-w-72 text-xs">
-						j / k next/previous · e archive · # delete · v move to · s star · u unread · c write · r
-						reply · a reply all · f forward · / search
+						j / k next/previous · x or Ctrl/Shift-click select · e archive · # delete · v move to ·
+						s star · u unread · c write · r reply · a reply all · f forward · / search
 					</p>
 				</div>
 			</div>

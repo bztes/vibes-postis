@@ -1,20 +1,17 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-	import ArchiveIcon from '@lucide/svelte/icons/archive';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import FolderInputIcon from '@lucide/svelte/icons/folder-input';
 	import ForwardIcon from '@lucide/svelte/icons/forward';
-	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import MailIcon from '@lucide/svelte/icons/mail';
 	import ReplyIcon from '@lucide/svelte/icons/reply';
 	import ReplyAllIcon from '@lucide/svelte/icons/reply-all';
-	import ShieldAlertIcon from '@lucide/svelte/icons/shield-alert';
-	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import { thread, type MoveTarget } from '#lib/remote/mail.remote.js';
 	import { composeHref } from '#lib/paths.js';
 	import { Button } from '#lib/components/ui/index.js';
 	import MessageCard from './MessageCard.svelte';
+	import { moveActions } from './actions.js';
 
 	let {
 		id,
@@ -71,31 +68,11 @@
 		<Button href={backHref} variant="ghost" size="icon" class="lg:hidden" aria-label="Back to list">
 			<ArrowLeftIcon />
 		</Button>
-		{#if use === '\\Junk' || use === '\\Trash'}
-			<Button variant="ghost" size="sm" onclick={() => onmove('inbox')} title="Move to Inbox">
-				<InboxIcon />
-				<span class="max-sm:sr-only">{use === '\\Junk' ? 'Not junk' : 'Restore'}</span>
+		{#each moveActions(use) as a (a.to)}
+			<Button variant="ghost" size="sm" onclick={() => onmove(a.to)} title={a.title}>
+				<a.icon /> <span class="max-sm:sr-only">{a.label}</span>
 			</Button>
-		{/if}
-		{#if use !== '\\Archive' && use !== '\\All'}
-			<Button variant="ghost" size="sm" onclick={() => onmove('archive')} title="Archive (e)">
-				<ArchiveIcon /> <span class="max-sm:sr-only">Archive</span>
-			</Button>
-		{/if}
-		<Button
-			variant="ghost"
-			size="sm"
-			onclick={() => onmove('trash')}
-			title={use === '\\Trash' ? 'Delete forever' : 'Delete (#)'}
-		>
-			<Trash2Icon />
-			<span class="max-sm:sr-only">{use === '\\Trash' ? 'Delete forever' : 'Delete'}</span>
-		</Button>
-		{#if use !== '\\Junk' && use !== '\\Sent' && use !== '\\Drafts'}
-			<Button variant="ghost" size="sm" onclick={() => onmove('junk')} title="Move to Junk">
-				<ShieldAlertIcon /> <span class="max-sm:sr-only">Junk</span>
-			</Button>
-		{/if}
+		{/each}
 		<Button variant="ghost" size="sm" onclick={onpickfolder} title="Move to… (v)">
 			<FolderInputIcon /> <span class="max-sm:sr-only">Move</span>
 		</Button>

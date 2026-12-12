@@ -4,6 +4,7 @@
 	import ReplyIcon from '@lucide/svelte/icons/reply';
 	import type { MessageItem, MoveTarget } from '#lib/remote/mail.remote.js';
 	import { displayName, displayNames, listDate } from '#lib/format.js';
+	import { longpress } from '#lib/longpress.js';
 	import { drag } from './drag.js';
 
 	let {
@@ -14,7 +15,10 @@
 		hasMore,
 		onmore,
 		onflag,
-		onmove
+		onmove,
+		checked,
+		selecting,
+		oncheck
 	}: {
 		messages: MessageItem[];
 		hrefFor: (m: MessageItem) => string;
@@ -26,6 +30,12 @@
 		onflag: (m: MessageItem, flagged: boolean) => void;
 		/** dropped onto a sidebar folder */
 		onmove: (to: MoveTarget, m: MessageItem) => void;
+		/** ids of the checked conversations */
+		checked: ReadonlySet<number>;
+		/** any conversation is checked */
+		selecting: boolean;
+		/** toggles a conversation; with `range`, everything since the last one toggled */
+		oncheck: (m: MessageItem, range: boolean) => void;
 	} = $props();
 
 	const now = new Date();
@@ -50,22 +60,43 @@
 	function scrollIntoView(node: HTMLElement, selected: boolean) {
 		if (selected) node.scrollIntoView({ block: 'nearest' });
 	}
+
+	/** the last row press came from a finger: while selecting, a tap toggles instead of opening */
+	let touch = false;
+
+	function onclick(e: MouseEvent, m: MessageItem) {
+		if (e.metaKey || e.ctrlKey || e.shiftKey || (touch && selecting)) {
+			e.preventDefault();
+			oncheck(m, e.shiftKey);
+		}
+	}
 </script>
 
 <ul class="divide-y divide-zinc-100">
 	{#each messages as m (m.id)}
 		{@const selected = m.id === selectedId}
+		{@const isChecked = checked.has(m.id)}
 		<li class="group relative" {@attach (node: HTMLElement) => scrollIntoView(node, selected)}>
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- hrefFor builds on resolve() -->
 			<a
 				href={hrefFor(m)}
 				class={[
-					'block py-2.5 pr-10 pl-5',
-					selected ? 'bg-indigo-50' : 'hover:bg-zinc-50',
+					// no iOS link preview or text selection on a long press
+					'block py-2.5 pr-10 pl-5 select-none [-webkit-touch-callout:none]',
+					// checked: its own background; open: a bar on the left edge, so both can show
+					isChecked ? 'bg-zinc-200/70' : selected ? 'bg-indigo-50' : 'hover:bg-zinc-50',
+					selected && 'shadow-[inset_3px_0_0] shadow-indigo-500',
 					!m.seen &&
 						'before:absolute before:top-4 before:left-2 before:size-1.5 before:rounded-full before:bg-indigo-500'
 				]}
 				aria-current={selected ? 'true' : undefined}
+				onmousedown={(e) => {
+					// shift-click would select text
+					if (e.shiftKey) e.preventDefault();
+				}}
+				onclick={(e) => onclick(e, m)}
+				onpointerdown={(e) => (touch = e.pointerType === 'touch')}
+				{@attach longpress(() => oncheck(m, false))}
 				ondragstart={(e) => {
 					if (e.dataTransfer) {
 						e.dataTransfer.setData('text/plain', m.subject || '(no subject)');
