@@ -86,6 +86,9 @@
 	/** Archive/delete/…: go to the next conversation right away, then tell the server. */
 	function move(to: Target) {
 		if (messageId === null) return;
+		// already archived (Gmail's All Mail counts as the archive)
+		const use = data.folder.specialUse;
+		if (to === 'archive' && (use === '\\Archive' || use === '\\All')) return;
 		const ids = current?.ids ?? [messageId];
 		const next = list[index + 1] ?? list[index - 1];
 		open(index >= 0 ? next?.id : undefined, true);

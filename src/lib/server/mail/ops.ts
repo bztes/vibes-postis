@@ -1,7 +1,7 @@
 // A second IMAP connection per account for things the user waits on:
 // opening a message, setting flags, moving. Opened on demand, closed after
 // a minute without use.
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, ne } from 'drizzle-orm';
 import type { ImapFlow, SearchObject } from 'imapflow';
 import { error } from '@sveltejs/kit';
 import { getBlob, putBlob } from '../blobs';
@@ -10,6 +10,7 @@ import { folder, message, type Folder, type Message } from '../db/cache/schema';
 import type { MailAccount } from '../db/app/schema';
 import { emitChange } from './events';
 import { accountSettings, imapClient } from './imap';
+import { mailboxModel } from './model';
 import { fetchInto, requestSync } from './sync';
 
 const IDLE_CLOSE_MS = 60_000;
@@ -103,13 +104,13 @@ export type FlagChange = { seen?: boolean; flagged?: boolean; answered?: boolean
 
 export async function setFlags(account: MailAccount, f: Folder, ids: number[], change: FlagChange) {
 	const rows = await cache
-		.select({ uid: message.uid })
+		.select({ uid: message.uid, messageId: message.messageId })
 		.from(message)
 		.where(and(eq(message.folderId, f.id), inArray(message.id, ids)));
 	if (!rows.length) return;
 	const range = rows.map((r) => r.uid).join(',');
 
-	await inFolder(account, f.path, async (c) => {
+	const model = await inFolder(account, f.path, async (c) => {
 		for (const [key, flag] of [
 			['seen', '\\Seen'],
 			['flagged', '\\Flagged'],
@@ -119,7 +120,13 @@ export async function setFlags(account: MailAccount, f: Folder, ids: number[], c
 			if (value === true) await c.messageFlagsAdd(range, [flag], { uid: true });
 			if (value === false) await c.messageFlagsRemove(range, [flag], { uid: true });
 		}
+		return mailboxModel(c.capabilities);
 	});
+
+	if (model.sharedFlags) {
+		const messageIds = rows.flatMap((r) => (r.messageId ? [r.messageId] : []));
+		if (messageIds.length) await setFlagsOnCopies(account, f, messageIds, change);
+	}
 
 	// show it right away; the sync confirms counts a moment later
 	await cache
@@ -135,7 +142,57 @@ export async function setFlags(account: MailAccount, f: Folder, ids: number[], c
 	requestSync(account.id, f.path);
 }
 
-/** Move to another folder, or delete for good when `target` is null. */
+/** Updates the cached copies of these messages in the account's other folders. */
+async function setFlagsOnCopies(
+	account: MailAccount,
+	f: Folder,
+	messageIds: string[],
+	change: FlagChange
+) {
+	const copies = await cache
+		.select({ id: message.id, seen: message.seen, folder })
+		.from(message)
+		.innerJoin(folder, eq(folder.id, message.folderId))
+		.where(
+			and(
+				eq(folder.accountId, account.id),
+				ne(folder.id, f.id),
+				inArray(message.messageId, messageIds)
+			)
+		);
+	if (!copies.length) return;
+
+	await cache
+		.update(message)
+		.set(change)
+		.where(
+			inArray(
+				message.id,
+				copies.map((c) => c.id)
+			)
+		);
+	const folders = new Map(copies.map((c) => [c.folder.id, c.folder]));
+	for (const other of folders.values()) {
+		if (change.seen !== undefined) {
+			const changed = copies.filter((c) => c.folder.id === other.id && c.seen !== change.seen);
+			const delta = changed.length * (change.seen ? -1 : 1);
+			const unseen = Math.max(0, other.unseen + delta);
+			if (delta) await cache.update(folder).set({ unseen }).where(eq(folder.id, other.id));
+		}
+		emitChange({ type: 'folder', accountId: account.id, folderId: other.id });
+	}
+	requestSync(account.id, ...[...folders.values()].map((x) => x.path));
+}
+
+/** How the account's server stores messages (see model.ts). */
+export async function modelOf(account: MailAccount) {
+	return mailboxModel((await connected(account)).capabilities);
+}
+
+/**
+ * Move to another folder, or delete for good when `target` is null. Where the
+ * model says so (a label server's All Mail), only copies.
+ */
 export async function moveMessages(
 	account: MailAccount,
 	f: Folder,
@@ -149,17 +206,22 @@ export async function moveMessages(
 	if (!rows.length) return;
 	const range = rows.map((r) => r.uid).join(',');
 
-	await inFolder(account, f.path, async (c) => {
-		if (target) await c.messageMove(range, target.path, { uid: true });
+	const copyOnly = await inFolder(account, f.path, async (c) => {
+		const copyOnly = target !== null && mailboxModel(c.capabilities).copyOnly(f, target);
+		if (copyOnly) await c.messageCopy(range, target.path, { uid: true });
+		else if (target) await c.messageMove(range, target.path, { uid: true });
 		else await c.messageDelete(range, { uid: true });
+		return copyOnly;
 	});
 
-	await cache.delete(message).where(
-		inArray(
-			message.id,
-			rows.map((r) => r.id)
-		)
-	);
+	if (!copyOnly) {
+		await cache.delete(message).where(
+			inArray(
+				message.id,
+				rows.map((r) => r.id)
+			)
+		);
+	}
 	emitChange({ type: 'folder', accountId: account.id, folderId: f.id });
 	requestSync(account.id, f.path, ...(target ? [target.path] : []));
 }

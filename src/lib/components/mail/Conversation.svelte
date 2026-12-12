@@ -75,7 +75,7 @@
 				<span class="max-sm:sr-only">{use === '\\Junk' ? 'Not junk' : 'Restore'}</span>
 			</Button>
 		{/if}
-		{#if use !== '\\Archive'}
+		{#if use !== '\\Archive' && use !== '\\All'}
 			<Button variant="ghost" size="sm" onclick={() => onmove('archive')} title="Archive (e)">
 				<ArchiveIcon /> <span class="max-sm:sr-only">Archive</span>
 			</Button>

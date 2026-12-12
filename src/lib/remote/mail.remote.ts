@@ -10,8 +10,10 @@ import { requireUserOr401 } from '#lib/server/auth.js';
 import { folderByUse, ownedFolder, ownedMessage } from '#lib/server/mail/access.js';
 import { watch } from '#lib/server/mail/events.js';
 import { ROLE_USE, type Role } from '#lib/server/mail/imap.js';
+import { folderModel } from '#lib/server/mail/model.js';
 import {
 	messageSource,
+	modelOf,
 	moveMessages,
 	searchFolder,
 	setFlags as setFlagsOnServer,
@@ -61,10 +63,7 @@ function orderFolders(folders: Folder[]): FolderItem[] {
 		unseen: f.unseen,
 		total: f.total
 	});
-	return [
-		...special.map((f) => item(f, 0)),
-		...rest.map((f) => item(f, depthOf(f)))
-	];
+	return [...special.map((f) => item(f, 0)), ...rest.map((f) => item(f, depthOf(f)))];
 }
 
 /** Accounts with their folders and unread counts; updates live. */
@@ -271,10 +270,12 @@ export const search = query.live(
 						eq(folder.selectable, true)
 					)
 				);
-			scope = folders.map((f) => ({
-				folder: f,
-				account: accounts.find((a) => a.id === f.accountId)!
-			}));
+			scope = [];
+			for (const a of accounts) {
+				const model = await modelOf(a).catch(() => folderModel);
+				const mine = model.searchScope(folders.filter((f) => f.accountId === a.id));
+				scope.push(...mine.map((f) => ({ folder: f, account: a })));
+			}
 		}
 
 		const found: number[] = [];
@@ -457,7 +458,10 @@ export const moveTo = command(
 				if (target.accountId !== account.id)
 					error(400, 'Moving between accounts is not supported yet');
 			} else {
-				target = await folderByUse(account.id, ROLE_USE[to as Role]);
+				const uses =
+					to === 'archive' ? (await modelOf(account)).archiveUses : [ROLE_USE[to as Role]];
+				target = null;
+				for (const use of uses) target ??= await folderByUse(account.id, use);
 				if (!target) error(400, `This account has no ${to} folder`);
 			}
 			// "delete" in Trash means delete for good

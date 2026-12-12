@@ -44,7 +44,7 @@
 						>
 							<FolderIcon specialUse={folder.specialUse} class="size-4 shrink-0 text-zinc-500" />
 							<span class="truncate">{folder.name}</span>
-							{#if folder.unseen && folder.specialUse !== '\\Sent' && folder.specialUse !== '\\Trash'}
+							{#if folder.unseen && !['\\Sent', '\\Trash', '\\All'].includes(folder.specialUse ?? '')}
 								<span class="ml-auto text-xs font-semibold text-zinc-900 tabular-nums">
 									{folder.unseen}
 								</span>
