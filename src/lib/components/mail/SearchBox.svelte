@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
+	import { Spinner } from '#lib/components/ui/index.js';
 
 	let {
 		href,
@@ -17,6 +18,9 @@
 	// follows the URL, editable in between
 	let text = $derived(search?.q ?? '');
 	let input = $state<HTMLInputElement>();
+	/** the query last sent, until the shown search changes (to it, or by going back) */
+	let sent = $derived.by<string | null>(() => (void search, null));
+	const searching = $derived(sent !== null && sent !== (search?.q ?? ''));
 
 	export function focus() {
 		input?.focus();
@@ -28,20 +32,31 @@
 		const q = text.trim();
 		if (!q) return clear();
 		const params = new URLSearchParams({ q });
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved path + query string
-		void goto(`${href}?${params}`);
+		go(`${href}?${params}`, q);
 	}
 
 	function clear() {
 		text = '';
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved path
-		void goto(href);
+		go(href, '');
+	}
+
+	function go(url: string, q: string) {
+		sent = q;
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved path (+ query string)
+		goto(url).catch(() => (sent = null));
 	}
 </script>
 
-<form role="search" onsubmit={submit}>
+<form role="search" onsubmit={submit} aria-busy={searching}>
 	<div class="relative">
-		<SearchIcon class="pointer-events-none absolute top-2 left-2.5 size-4 text-muted" />
+		{#if searching}
+			<Spinner
+				class="pointer-events-none absolute top-2 left-2.5 size-4 text-muted"
+				label="Searching"
+			/>
+		{:else}
+			<SearchIcon class="pointer-events-none absolute top-2 left-2.5 size-4 text-muted" />
+		{/if}
 		<input
 			bind:this={input}
 			bind:value={text}
