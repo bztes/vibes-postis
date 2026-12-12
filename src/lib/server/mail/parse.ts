@@ -3,6 +3,7 @@
 import PostalMime from 'postal-mime';
 import type { Address as ParsedAddress, Attachment } from 'postal-mime';
 import type { Address } from '../db/cache/schema';
+import { decodeContent, decodeEntities, escapeHtml } from './text';
 
 export type AttachmentInfo = {
 	index: number;
@@ -19,12 +20,6 @@ const flatten = (list: ParsedAddress[] | ParsedAddress | undefined): Address[] =
 			: [{ name: a.name, address: a.address }]
 	);
 
-const escapeHtml = (s: string) =>
-	s.replace(
-		/[&<>"']/g,
-		(c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!
-	);
-
 /** Plain text as HTML: escaped, links clickable, line breaks kept. */
 function textToHtml(text: string) {
 	const linked = escapeHtml(text).replace(
@@ -34,30 +29,16 @@ function textToHtml(text: string) {
 	return `<div style="white-space: pre-wrap; font-family: inherit">${linked}</div>`;
 }
 
-const ENTITIES: Record<string, string> = {
-	amp: '&',
-	lt: '<',
-	gt: '>',
-	quot: '"',
-	apos: "'",
-	nbsp: ' '
-};
-
 /** Rough plain text of an HTML mail, for quoting in replies. */
 export function htmlToText(html: string) {
-	return html
-		.replace(/<(style|script|head|title)[\s\S]*?<\/\1>/gi, '')
-		.replace(/<br\s*\/?>/gi, '\n')
-		.replace(/<\/(p|div|tr|h[1-6]|li|blockquote|table)>/gi, '\n')
-		.replace(/<li[^>]*>/gi, '• ')
-		.replace(/<[^>]+>/g, '')
-		.replace(/&(#x?[0-9a-f]+|\w+);/gi, (m, e: string) => {
-			if (e[0] === '#') {
-				const code = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1));
-				return Number.isFinite(code) ? String.fromCodePoint(code) : m;
-			}
-			return ENTITIES[e.toLowerCase()] ?? m;
-		})
+	return decodeEntities(
+		html
+			.replace(/<(style|script|head|title)[\s\S]*?<\/\1>/gi, '')
+			.replace(/<br\s*\/?>/gi, '\n')
+			.replace(/<\/(p|div|tr|h[1-6]|li|blockquote|table)>/gi, '\n')
+			.replace(/<li[^>]*>/gi, '• ')
+			.replace(/<[^>]+>/g, '')
+	)
 		.replace(/[ \t]+\n/g, '\n')
 		.replace(/\n{3,}/g, '\n\n')
 		.trim();
@@ -79,6 +60,14 @@ export async function parseMessage(raw: Buffer, attachmentUrl: (index: number) =
 		const i = cids.get(decodeURIComponent(id));
 		return i === undefined ? match : attachmentUrl(i);
 	});
+
+	// Postis sends the Markdown it was written in as a text/markdown part, which
+	// the parser lists as an attachment. It is the body to edit, not a file.
+	const markdownIndex = email.attachments.findIndex(
+		(a) => a.mimeType === 'text/markdown' && !a.filename && a.disposition !== 'attachment'
+	);
+	const markdownPart = email.attachments[markdownIndex];
+	const markdown = markdownPart ? decodeContent(markdownPart.content) : null;
 
 	const attachments: AttachmentInfo[] = email.attachments.map((a, index) => ({
 		index,
@@ -107,7 +96,9 @@ export async function parseMessage(raw: Buffer, attachmentUrl: (index: number) =
 		forwardOf: header('x-postis-forward') ?? header('x-postfack-forward'),
 		html,
 		text: email.text ?? (email.html ? htmlToText(email.html) : ''),
-		attachments: attachments.filter((a) => !a.inline)
+		/** the Markdown a Postis message was written in; gone once another app edits it */
+		markdown,
+		attachments: attachments.filter((a) => !a.inline && a.index !== markdownIndex)
 	};
 }
 

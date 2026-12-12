@@ -1,4 +1,5 @@
-// Writing mail: builds the MIME message, sends it over SMTP, keeps a copy in
+// Writing mail: builds the MIME message (plain text, Markdown and HTML, all
+// from the Markdown that was written), sends it over SMTP, keeps a copy in
 // Sent and saves drafts to the Drafts folder. A message keeps one Message-ID
 // from its first draft to sending, so each draft save replaces the last one.
 import { error } from '@sveltejs/kit';
@@ -10,6 +11,7 @@ import { readUpload, MAX_UPLOAD_BYTES } from '../uploads';
 import { decrypt } from '../secret';
 import { folderByUse } from './access';
 import { appendMessage, deleteByMessageId, flagByMessageId } from './ops';
+import { markdownToHtml, markdownToText } from './markdown';
 
 /** Who a message is from: the account's own address or one of its identities. */
 export type Sender = { name: string; email: string };
@@ -22,6 +24,7 @@ export type Outgoing = {
 	cc: Address[];
 	bcc: Address[];
 	subject: string;
+	/** Markdown */
 	body: string;
 	inReplyTo: string | null;
 	references: string | null;
@@ -58,7 +61,12 @@ async function build(
 		cc: m.cc,
 		bcc: m.bcc,
 		subject: m.subject,
-		text: m.body,
+		// simplest first: mail apps show the last part they understand
+		text: markdownToText(m.body),
+		alternatives: [
+			{ contentType: 'text/markdown; charset=utf-8; variant=GFM', content: m.body },
+			{ contentType: 'text/html; charset=utf-8', content: markdownToHtml(m.body) }
+		],
 		messageId: m.messageId,
 		inReplyTo: m.inReplyTo ?? undefined,
 		references: m.references ?? undefined,

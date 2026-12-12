@@ -11,6 +11,7 @@ import { ownedAccount, ownedMessage } from '#lib/server/mail/access.js';
 import { discardDraft, saveDraft, sendMessage, type Sender } from '#lib/server/mail/compose.js';
 import { messageSource } from '#lib/server/mail/ops.js';
 import { parseAttachment, parseMessage } from '#lib/server/mail/parse.js';
+import { quoteMarkdown, textToMarkdown } from '#lib/server/mail/markdown.js';
 import { deleteUploads, saveUpload, type UploadInfo } from '#lib/server/uploads.js';
 import { outgoingSchema } from '#lib/schemas.js';
 
@@ -38,6 +39,7 @@ export type ComposeStart = {
 	cc: Address[];
 	bcc: Address[];
 	subject: string;
+	/** Markdown */
 	body: string;
 	inReplyTo: string | null;
 	references: string | null;
@@ -54,12 +56,6 @@ const without = (list: Address[], remove: Address[]) =>
 const prefixed = (prefix: string, subject: string) =>
 	new RegExp(`^${prefix}:`, 'i').test(subject.trim()) ? subject : `${prefix}: ${subject}`;
 const formatAddress = (a: Address) => (a.name ? `${a.name} <${a.address}>` : a.address);
-const quoted = (text: string) =>
-	text
-		.trimEnd()
-		.split(/\r?\n/)
-		.map((l) => (l.startsWith('>') ? `>${l}` : `> ${l}`))
-		.join('\n');
 
 /** `mailto:`-style "Ann <ann@x.org>, bob@y.org" */
 function parseAddressList(s: string): Address[] {
@@ -153,7 +149,8 @@ export const composeStart = query(composeSchema, async (input): Promise<ComposeS
 			cc: p.cc,
 			bcc: p.bcc,
 			subject: p.subject,
-			body: p.text,
+			// written elsewhere (or edited there): its plain text, shown as written
+			body: p.markdown ?? textToMarkdown(p.text),
 			inReplyTo: p.inReplyTo,
 			references: p.references,
 			forwardOf: p.forwardOf,
@@ -184,7 +181,7 @@ export const composeStart = query(composeSchema, async (input): Promise<ComposeS
 			...base,
 			identityId,
 			subject: prefixed('Fwd', p.subject),
-			body: `\n\n${header}\n\n${p.text}`,
+			body: `${textToMarkdown(header)}\n\n${textToMarkdown(p.text)}`,
 			forwardOf: p.messageId,
 			attachments: await copyAttachments(
 				me.id,
@@ -206,7 +203,7 @@ export const composeStart = query(composeSchema, async (input): Promise<ComposeS
 		to: without(to, []),
 		cc,
 		subject: prefixed('Re', p.subject),
-		body: `\n\n${intro}\n${quoted(p.text)}\n`,
+		body: `${textToMarkdown(intro)}\n\n${quoteMarkdown(p.text)}`,
 		inReplyTo: p.messageId,
 		references: [p.references, p.messageId].filter(Boolean).join(' ') || null
 	};

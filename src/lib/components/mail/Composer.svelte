@@ -16,6 +16,7 @@
 	import { Alert, Button, Spinner } from '#lib/components/ui/index.js';
 	import MenuButton from '#lib/components/MenuButton.svelte';
 	import RecipientInput from './RecipientInput.svelte';
+	import MarkdownEditor from './MarkdownEditor.svelte';
 
 	type Mode = 'new' | 'reply' | 'replyAll' | 'forward' | 'draft';
 	type Upload = { id: string; name: string; type: string; size: number };
@@ -351,17 +352,12 @@
 			/>
 		</div>
 
-		<!-- svelte-ignore a11y_autofocus -->
-		<textarea
-			bind:value={body}
-			aria-label="Message"
+		<MarkdownEditor
+			value={init.body}
+			onchange={(markdown: string) => (body = markdown)}
 			autofocus={mode === 'reply' || mode === 'replyAll'}
-			class="min-h-60 w-full flex-1 resize-none px-4 py-4 text-sm leading-relaxed text-fg focus:outline-none sm:px-6"
-			{@attach (node: HTMLTextAreaElement) => {
-				// replies start above the quote
-				if (mode === 'reply' || mode === 'replyAll' || mode === 'forward')
-					node.setSelectionRange(0, 0);
-			}}></textarea>
+			roomAbove={mode === 'reply' || mode === 'replyAll' || mode === 'forward'}
+		/>
 
 		<div class="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3 sm:px-6">
 			{#each attachments as a (a.id)}
