@@ -8,16 +8,16 @@
 		moveTo,
 		search as searchMail,
 		setFlags,
-		type MessageItem
+		type MessageItem,
+		type MoveTarget
 	} from '#lib/remote/mail.remote.js';
 	import { composeHref, mailHref } from '#lib/paths.js';
 	import { Alert } from '#lib/components/ui/index.js';
 	import MenuButton from '#lib/components/MenuButton.svelte';
 	import Conversation from './Conversation.svelte';
 	import MessageList from './MessageList.svelte';
+	import MoveDialog from './MoveDialog.svelte';
 	import SearchBox from './SearchBox.svelte';
-
-	type Target = 'archive' | 'trash' | 'junk' | 'inbox';
 
 	let {
 		folderId,
@@ -51,6 +51,7 @@
 	let error = $state('');
 	let backfillRequestedAt = $state(-1);
 	let searchBox = $state<{ focus: () => void }>();
+	let picking = $state(false);
 
 	const hrefFor = (m: MessageItem) =>
 		isDrafts && !results ? composeHref({ draft: m.id }) : mailHref(folderId, m.id) + query;
@@ -83,16 +84,26 @@
 		}
 	}
 
-	/** Archive/delete/…: go to the next conversation right away, then tell the server. */
-	function move(to: Target) {
-		if (messageId === null) return;
+	/**
+	 * Archive/delete/move a conversation (the open one by default). If it is the
+	 * open one, go to the next right away, then tell the server.
+	 */
+	function move(to: MoveTarget, item: MessageItem | null = current) {
 		// already archived (Gmail's All Mail counts as the archive)
 		const use = data.folder.specialUse;
 		if (to === 'archive' && (use === '\\Archive' || use === '\\All')) return;
-		const ids = current?.ids ?? [messageId];
-		const next = list[index + 1] ?? list[index - 1];
-		open(index >= 0 ? next?.id : undefined, true);
+		const ids = item?.ids ?? (messageId !== null ? [messageId] : []);
+		if (!ids.length) return;
+		if (messageId !== null && ids.includes(messageId)) {
+			const next = list[index + 1] ?? list[index - 1];
+			open(index >= 0 ? next?.id : undefined, true);
+		}
 		void run(() => moveTo({ ids, to }));
+	}
+
+	/** Opens the folder picker for the open conversation. */
+	function pickFolder() {
+		if (messageId !== null) picking = true;
 	}
 
 	/** Starring a conversation stars its newest message; unstarring clears them all. */
@@ -139,6 +150,7 @@
 			e: () => move('archive'),
 			'#': () => move('trash'),
 			Delete: () => move('trash'),
+			v: pickFolder,
 			s: () => void (current && flagItem(current, !current.flagged)),
 			u: markUnread,
 			c: () => void goto(composeHref({ account: data.folder.accountId })),
@@ -165,6 +177,10 @@
 </svelte:head>
 
 <svelte:window {onkeydown} />
+
+{#if picking}
+	<MoveDialog bind:open={picking} folderId={current?.folderId ?? folderId} onpick={move} />
+{/if}
 
 <div class="flex h-full">
 	<section
@@ -211,6 +227,7 @@
 					hasMore={!results && data.hasMore}
 					onmore={more}
 					onflag={flagItem}
+					onmove={move}
 				/>
 			{:else if results}
 				<p class="p-8 text-center text-sm text-zinc-500">Nothing found</p>
@@ -235,6 +252,7 @@
 						id={messageId}
 						backHref={mailHref(folderId) + query}
 						onmove={move}
+						onpickfolder={pickFolder}
 						onflag={flagMessage}
 						onunread={markUnread}
 						onseen={markSeen}
@@ -261,8 +279,8 @@
 					<MailOpenIcon class="mx-auto mb-3 size-8" />
 					<p>Select a message</p>
 					<p class="mt-1 max-w-72 text-xs">
-						j / k move · e archive · # delete · s star · u unread · c write · r reply · a reply all
-						· f forward · / search
+						j / k next/previous · e archive · # delete · v move to · s star · u unread · c write · r
+						reply · a reply all · f forward · / search
 					</p>
 				</div>
 			</div>

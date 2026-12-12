@@ -3,6 +3,7 @@
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import ArchiveIcon from '@lucide/svelte/icons/archive';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
+	import FolderInputIcon from '@lucide/svelte/icons/folder-input';
 	import ForwardIcon from '@lucide/svelte/icons/forward';
 	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import MailIcon from '@lucide/svelte/icons/mail';
@@ -10,17 +11,16 @@
 	import ReplyAllIcon from '@lucide/svelte/icons/reply-all';
 	import ShieldAlertIcon from '@lucide/svelte/icons/shield-alert';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
-	import { thread } from '#lib/remote/mail.remote.js';
+	import { thread, type MoveTarget } from '#lib/remote/mail.remote.js';
 	import { composeHref } from '#lib/paths.js';
 	import { Button } from '#lib/components/ui/index.js';
 	import MessageCard from './MessageCard.svelte';
-
-	type Target = 'archive' | 'trash' | 'junk' | 'inbox';
 
 	let {
 		id,
 		backHref,
 		onmove,
+		onpickfolder,
 		onflag,
 		onunread,
 		onseen
@@ -28,7 +28,9 @@
 		/** the message that was opened; its conversation is shown */
 		id: number;
 		backHref: string;
-		onmove: (to: Target) => void;
+		onmove: (to: MoveTarget) => void;
+		/** opens the folder picker */
+		onpickfolder: () => void;
 		onflag: (id: number, flagged: boolean) => void;
 		onunread: () => void;
 		onseen: (ids: number[]) => void;
@@ -94,6 +96,9 @@
 				<ShieldAlertIcon /> <span class="max-sm:sr-only">Junk</span>
 			</Button>
 		{/if}
+		<Button variant="ghost" size="sm" onclick={onpickfolder} title="Move to… (v)">
+			<FolderInputIcon /> <span class="max-sm:sr-only">Move</span>
+		</Button>
 		<div class="ml-auto">
 			<Button
 				variant="ghost"

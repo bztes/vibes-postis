@@ -2,8 +2,9 @@
 	import PaperclipIcon from '@lucide/svelte/icons/paperclip';
 	import StarIcon from '@lucide/svelte/icons/star';
 	import ReplyIcon from '@lucide/svelte/icons/reply';
-	import type { MessageItem } from '#lib/remote/mail.remote.js';
+	import type { MessageItem, MoveTarget } from '#lib/remote/mail.remote.js';
 	import { displayName, displayNames, listDate } from '#lib/format.js';
+	import { drag } from './drag.js';
 
 	let {
 		messages,
@@ -12,7 +13,8 @@
 		showRecipients,
 		hasMore,
 		onmore,
-		onflag
+		onflag,
+		onmove
 	}: {
 		messages: MessageItem[];
 		hrefFor: (m: MessageItem) => string;
@@ -22,6 +24,8 @@
 		hasMore: boolean;
 		onmore: () => void;
 		onflag: (m: MessageItem, flagged: boolean) => void;
+		/** dropped onto a sidebar folder */
+		onmove: (to: MoveTarget, m: MessageItem) => void;
 	} = $props();
 
 	const now = new Date();
@@ -62,6 +66,14 @@
 						'before:absolute before:top-4 before:left-2 before:size-1.5 before:rounded-full before:bg-indigo-500'
 				]}
 				aria-current={selected ? 'true' : undefined}
+				ondragstart={(e) => {
+					if (e.dataTransfer) {
+						e.dataTransfer.setData('text/plain', m.subject || '(no subject)');
+						e.dataTransfer.effectAllowed = 'move';
+					}
+					drag.current = { folderId: m.folderId, move: (to) => onmove(to, m) };
+				}}
+				ondragend={() => (drag.current = null)}
 			>
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->
 				<div class="flex items-baseline gap-2">

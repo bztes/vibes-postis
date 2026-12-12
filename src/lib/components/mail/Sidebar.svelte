@@ -6,9 +6,17 @@
 	import { sidebar } from '#lib/remote/mail.remote.js';
 	import { mailHref } from '#lib/paths.js';
 	import FolderIcon from './FolderIcon.svelte';
+	import { drag } from './drag.js';
 
 	const accounts = $derived(await sidebar());
 	const current = $derived(Number(page.params.folder));
+	let dropTarget = $state<number | null>(null);
+
+	/** A dragged conversation can go to another folder of its own account. */
+	function canDrop(folders: { id: number }[], id: number) {
+		const from = drag.current?.folderId;
+		return from !== undefined && from !== id && folders.some((f) => f.id === from);
+	}
 </script>
 
 <nav class="grid gap-5" aria-label="Folders">
@@ -37,8 +45,24 @@
 								'flex items-center gap-2 rounded-md py-1.5 pr-2 text-sm',
 								active
 									? 'bg-zinc-200/70 font-medium text-zinc-900'
-									: 'text-zinc-700 hover:bg-zinc-100'
+									: 'text-zinc-700 hover:bg-zinc-100',
+								dropTarget === folder.id && 'bg-indigo-100 ring-1 ring-indigo-300'
 							]}
+							ondragover={(e) => {
+								if (!canDrop(account.folders, folder.id)) return;
+								e.preventDefault();
+								if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+								dropTarget = folder.id;
+							}}
+							ondragleave={() => {
+								if (dropTarget === folder.id) dropTarget = null;
+							}}
+							ondrop={(e) => {
+								// only fires where ondragover allowed the drop
+								e.preventDefault();
+								dropTarget = null;
+								drag.current?.move(folder.id);
+							}}
 							style:padding-left="{0.5 + folder.depth * 0.75}rem"
 							aria-current={active ? 'page' : undefined}
 						>

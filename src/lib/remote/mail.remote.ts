@@ -440,14 +440,17 @@ export const setFlags = command(
 	}
 );
 
+/** Where a message can be moved: a role, or a folder's id. */
+const moveTarget = v.union([
+	v.picklist(['inbox', 'archive', 'trash', 'junk']),
+	v.pipe(v.number(), v.integer())
+]);
+export type MoveTarget = v.InferInput<typeof moveTarget>;
+
 export const moveTo = command(
 	v.object({
 		ids,
-		/** a role, or a folder's id */
-		to: v.union([
-			v.picklist(['inbox', 'archive', 'trash', 'junk']),
-			v.pipe(v.number(), v.integer())
-		])
+		to: moveTarget
 	}),
 	async ({ ids, to }) => {
 		const me = requireUserOr401();
