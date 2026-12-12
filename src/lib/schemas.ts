@@ -3,6 +3,15 @@ import * as v from 'valibot';
 
 const text = () => v.pipe(v.string(), v.trim());
 
+export const id = v.pipe(v.number(), v.integer());
+
+/** What a mailbox page lists: a folder, or the search of one account. */
+export const view = v.union([
+	v.object({ folder: id }),
+	v.object({ account: v.pipe(v.string(), v.nonEmpty()) })
+]);
+export type View = v.InferOutput<typeof view>;
+
 export const email = v.pipe(text(), v.toLowerCase(), v.email('Enter a valid email address'));
 
 export const password = v.pipe(v.string(), v.minLength(10, 'At least 10 characters'));
@@ -39,11 +48,7 @@ export const addIdentitySchema = v.object({
 	name: v.optional(v.pipe(text(), v.maxLength(200)), '')
 });
 
-export const ids = v.pipe(
-	v.array(v.pipe(v.number(), v.integer())),
-	v.minLength(1),
-	v.maxLength(1000)
-);
+export const ids = v.pipe(v.array(id), v.minLength(1), v.maxLength(1000));
 
 export const addressSchema = v.object({
 	name: v.pipe(v.string(), v.trim(), v.maxLength(200)),

@@ -8,9 +8,8 @@
 	const folderId = $derived(Number(params.folder));
 	const messageId = $derived(params.message ? Number(params.message) : null);
 	const q = $derived(page.url.searchParams.get('q')?.trim() ?? '');
-	const all = $derived(page.url.searchParams.has('all'));
 </script>
 
 {#key folderId}
-	<Mailbox {folderId} {messageId} search={q ? { q, all } : null} />
+	<Mailbox view={{ folder: folderId }} {messageId} search={q ? { q } : null} />
 {/key}

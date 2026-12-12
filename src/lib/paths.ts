@@ -1,4 +1,5 @@
 import { resolve } from '$app/paths';
+import type { View } from './schemas.js';
 
 /** Link to a folder, or to a message in it. */
 export const mailHref = (folder: number, message?: number) =>
@@ -6,6 +7,17 @@ export const mailHref = (folder: number, message?: number) =>
 		folder: String(folder),
 		message: message ? String(message) : undefined
 	});
+
+/** Link to the search of one account, or to a message found there. Add `?q=…`. */
+export const accountSearchHref = (account: string, message?: number) =>
+	resolve('/(app)/accounts/[account]/search/[[message]]', {
+		account,
+		message: message ? String(message) : undefined
+	});
+
+/** Link to a view, or to a message in it. */
+export const viewHref = (view: View, message?: number) =>
+	'folder' in view ? mailHref(view.folder, message) : accountSearchHref(view.account, message);
 
 export type ComposeParams = {
 	reply?: number;

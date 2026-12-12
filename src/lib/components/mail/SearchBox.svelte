@@ -2,21 +2,20 @@
 	import { goto } from '$app/navigation';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
-	import { mailHref } from '#lib/paths.js';
 
 	let {
-		folderId,
-		folderName,
+		href,
+		placeholder,
 		search
 	}: {
-		folderId: number;
-		folderName: string;
-		search: { q: string; all: boolean } | null;
+		/** the list being searched, without a query */
+		href: string;
+		placeholder: string;
+		search: { q: string } | null;
 	} = $props();
 
 	// follows the URL, editable in between
 	let text = $derived(search?.q ?? '');
-	let all = $derived(search?.all ?? false);
 	let input = $state<HTMLInputElement>();
 
 	export function focus() {
@@ -28,25 +27,26 @@
 		e.preventDefault();
 		const q = text.trim();
 		if (!q) return clear();
-		const params = new URLSearchParams({ q, ...(all ? { all: '' } : {}) });
+		const params = new URLSearchParams({ q });
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved path + query string
-		void goto(`${mailHref(folderId)}?${params}`);
+		void goto(`${href}?${params}`);
 	}
 
 	function clear() {
 		text = '';
-		void goto(mailHref(folderId));
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved path
+		void goto(href);
 	}
 </script>
 
-<form role="search" onsubmit={submit} class="grid gap-1.5">
+<form role="search" onsubmit={submit}>
 	<div class="relative">
 		<SearchIcon class="pointer-events-none absolute top-2 left-2.5 size-4 text-muted" />
 		<input
 			bind:this={input}
 			bind:value={text}
 			type="search"
-			placeholder="Search {all ? 'all folders' : folderName}"
+			{placeholder}
 			aria-label="Search"
 			title="Search (/). Try from:, to:, subject:, is:unread, is:starred"
 			class="block h-8 w-full rounded-lg border border-line bg-raised pr-8 pl-8 text-sm placeholder:text-muted/70 focus:border-ring focus:bg-surface focus:ring-3 focus:ring-ring/20 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
@@ -63,15 +63,4 @@
 			</button>
 		{/if}
 	</div>
-	{#if text || search}
-		<label class="flex items-center gap-1.5 text-xs text-muted">
-			<input
-				type="checkbox"
-				bind:checked={all}
-				class="size-3.5 rounded-sm"
-				onchange={(e) => e.currentTarget.form?.requestSubmit()}
-			/>
-			All folders and accounts
-		</label>
-	{/if}
 </form>

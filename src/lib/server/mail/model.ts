@@ -19,7 +19,7 @@ export type MailboxModel = {
 	sharedFlags: boolean;
 	/** Moving from `source` to `target` must only copy (add a label), not remove. */
 	copyOnly(source: WithUse, target: WithUse): boolean;
-	/** The folders to search for "all folders": each message in one of them once. */
+	/** The folders to search for a whole account: each message in one of them once. */
 	searchScope<T extends WithUse>(folders: T[]): T[];
 };
 

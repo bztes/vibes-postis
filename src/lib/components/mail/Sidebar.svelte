@@ -2,14 +2,23 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+	import SearchIcon from '@lucide/svelte/icons/search';
 	import { sidebar } from '#lib/remote/mail.remote.js';
-	import { mailHref } from '#lib/paths.js';
+	import { mailHref, viewHref } from '#lib/paths.js';
 	import { Spinner } from '#lib/components/ui/index.js';
 	import FolderIcon from './FolderIcon.svelte';
 	import { drag } from './drag.js';
 
 	const accounts = $derived(await sidebar());
 	const current = $derived(Number(page.params.folder));
+	/** the account whose search is open */
+	const searching = $derived(
+		page.route.id?.startsWith('/(app)/accounts/[account]/search') ? page.params.account : null
+	);
+	const linkClass = (active: boolean) => [
+		'flex items-center gap-2 rounded-md py-1.5 pr-2 text-sm',
+		active ? 'bg-primary/15 font-medium text-link' : 'text-fg hover:bg-line/40'
+	];
 	let dropTarget = $state<number | null>(null);
 
 	/** A dragged conversation can go to another folder of its own account. */
@@ -42,8 +51,7 @@
 						<a
 							href={mailHref(folder.id)}
 							class={[
-								'flex items-center gap-2 rounded-md py-1.5 pr-2 text-sm',
-								active ? 'bg-primary/15 font-medium text-link' : 'text-fg hover:bg-line/40',
+								linkClass(active),
 								dropTarget === folder.id && 'bg-primary/15 ring-1 ring-primary/40'
 							]}
 							ondragover={(e) => {
@@ -74,6 +82,19 @@
 						</a>
 					</li>
 				{/each}
+				{#if account.folders.length}
+					{@const active = searching === account.id}
+					<li>
+						<a
+							href={viewHref({ account: account.id })}
+							class={[linkClass(active), 'pl-2']}
+							aria-current={active ? 'page' : undefined}
+						>
+							<SearchIcon class="size-4 shrink-0 text-muted" />
+							<span class="truncate">Search</span>
+						</a>
+					</li>
+				{/if}
 			</ul>
 		</section>
 	{:else}

@@ -7,7 +7,7 @@ import { mailAccount, type MailAccount } from '#lib/server/db/app/schema.js';
 import { cache } from '#lib/server/db/cache/index.js';
 import { folder, message, type Address, type Folder } from '#lib/server/db/cache/schema.js';
 import { requireUserOr401 } from '#lib/server/auth.js';
-import { folderByUse, ownedFolder, ownedMessage } from '#lib/server/mail/access.js';
+import { folderByUse, ownedAccount, ownedFolder, ownedMessage } from '#lib/server/mail/access.js';
 import { watch } from '#lib/server/mail/events.js';
 import { ROLE_USE, type Role } from '#lib/server/mail/imap.js';
 import { folderModel } from '#lib/server/mail/model.js';
@@ -21,7 +21,7 @@ import {
 } from '#lib/server/mail/ops.js';
 import { parseMessage } from '#lib/server/mail/parse.js';
 import { requestBackfill, syncStatus } from '#lib/server/mail/sync.js';
-import { ids } from '#lib/schemas.js';
+import { ids, view as viewSchema } from '#lib/schemas.js';
 
 const SPECIAL_ORDER = ['\\Inbox', '\\Drafts', '\\Sent', '\\Archive', '\\Junk', '\\Trash'];
 
@@ -242,56 +242,47 @@ const SEARCH_LIMIT = 300;
 
 /**
  * Searches on the server (so older mail is found too), then shows the results
- * from the cache, live. `all`: every folder of every account instead of one.
+ * from the cache, live. An account: every folder of it, each message once.
  */
 export const search = query.live(
 	v.object({
 		q: v.pipe(v.string(), v.trim(), v.nonEmpty(), v.maxLength(500)),
-		folderId: v.pipe(v.number(), v.integer()),
-		all: v.boolean()
+		view: viewSchema
 	}),
-	async function* ({ q, folderId, all }) {
+	async function* ({ q, view }) {
 		const me = requireUserOr401();
-		const { folder: current, account } = await ownedFolder(me.id, folderId);
 		const criteria = parseSearch(q);
 
-		let scope: { folder: Folder; account: MailAccount }[] = [{ folder: current, account }];
-		if (all) {
-			const accounts = await db.select().from(mailAccount).where(eq(mailAccount.userId, me.id));
-			const folders = await cache
-				.select()
-				.from(folder)
-				.where(
-					and(
-						inArray(
-							folder.accountId,
-							accounts.map((a) => a.id)
-						),
-						eq(folder.selectable, true)
-					)
-				);
-			scope = [];
-			for (const a of accounts) {
-				const model = await modelOf(a).catch(() => folderModel);
-				const mine = model.searchScope(folders.filter((f) => f.accountId === a.id));
-				scope.push(...mine.map((f) => ({ folder: f, account: a })));
-			}
+		let account: MailAccount;
+		let scope: Folder[];
+		if ('folder' in view) {
+			const owned = await ownedFolder(me.id, view.folder);
+			account = owned.account;
+			scope = [owned.folder];
+		} else {
+			account = await ownedAccount(me.id, view.account);
+			const [folders, model] = await Promise.all([
+				cache
+					.select()
+					.from(folder)
+					.where(and(eq(folder.accountId, account.id), eq(folder.selectable, true))),
+				modelOf(account).catch(() => folderModel)
+			]);
+			scope = model.searchScope(folders);
 		}
 
 		const found: number[] = [];
 		const failed: string[] = [];
-		for (const s of scope) {
+		for (const f of scope) {
 			try {
-				found.push(...(await searchFolder(s.account, s.folder, criteria, SEARCH_LIMIT)));
+				found.push(...(await searchFolder(account, f, criteria, SEARCH_LIMIT)));
 			} catch (e) {
 				failed.push(
-					`${s.folder.name}: ${(e as { body?: { message?: string } }).body?.message ?? (e instanceof Error ? e.message : String(e))}`
+					`${f.name}: ${(e as { body?: { message?: string } }).body?.message ?? (e instanceof Error ? e.message : String(e))}`
 				);
 			}
 		}
-		const accountIds = new Set(scope.map((s) => s.account.id));
-
-		for await (const _ of watch((e) => accountIds.has(e.accountId))) {
+		for await (const _ of watch((e) => e.accountId === account.id)) {
 			const rows = found.length
 				? await cache
 						.select()

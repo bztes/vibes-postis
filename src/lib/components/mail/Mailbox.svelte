@@ -13,10 +13,12 @@
 		moveTo,
 		search as searchMail,
 		setFlags,
+		sidebar,
 		type MessageItem,
 		type MoveTarget
 	} from '#lib/remote/mail.remote.js';
-	import { composeHref, mailHref } from '#lib/paths.js';
+	import { composeHref, viewHref } from '#lib/paths.js';
+	import type { View } from '#lib/schemas.js';
 	import { Alert, Button, EmptyState, Spinner } from '#lib/components/ui/index.js';
 	import MenuButton from '#lib/components/MenuButton.svelte';
 	import Conversation from './Conversation.svelte';
@@ -26,40 +28,41 @@
 	import { isArchive, moveActions } from './actions.js';
 
 	let {
-		folderId,
+		view,
 		messageId,
 		search
 	}: {
-		folderId: number;
+		view: View;
 		messageId: number | null;
-		/** from the URL: ?q=…&all */
-		search: { q: string; all: boolean } | null;
+		/** from the URL: ?q=… */
+		search: { q: string } | null;
 	} = $props();
 
 	const PAGE = 100;
 	let limit = $state(PAGE);
-	const data = $derived(await messages({ folderId, limit }));
-	const results = $derived(search ? await searchMail({ folderId, ...search }) : null);
-	const list = $derived(results ? results.messages : data.messages);
-	const use = $derived(data.folder.specialUse);
+	const data = $derived('folder' in view ? await messages({ folderId: view.folder, limit }) : null);
+	const results = $derived(search ? await searchMail({ view, q: search.q }) : null);
+	const accountId = $derived('account' in view ? view.account : data?.folder.accountId);
+	const accountEmail = $derived(
+		data?.folder.accountEmail ?? (await sidebar()).find((a) => a.id === accountId)?.email
+	);
+	const list = $derived(results?.messages ?? data?.messages ?? []);
+	const use = $derived(data?.folder.specialUse ?? null);
+	const label = $derived(data?.folder.name ?? 'Search');
 	const isDrafts = $derived(use === '\\Drafts');
 	// a conversation is selected through any of its messages
 	const index = $derived(
 		messageId === null ? -1 : list.findIndex((m) => m.id === messageId || m.ids.includes(messageId))
 	);
 	const current = $derived(index >= 0 ? list[index] : null);
-	const showRecipients = $derived(
-		!results && (data.folder.specialUse === '\\Sent' || data.folder.specialUse === '\\Drafts')
-	);
-	const query = $derived(
-		search ? `?${new URLSearchParams({ q: search.q, ...(search.all ? { all: '' } : {}) })}` : ''
-	);
+	const showRecipients = $derived(!results && (use === '\\Sent' || use === '\\Drafts'));
+	const query = $derived(search ? `?${new URLSearchParams({ q: search.q })}` : '');
 
 	let error = $state('');
 	let backfillRequestedAt = $state(-1);
 	let searchBox = $state<{ focus: () => void }>();
-	/** what the open folder picker moves */
-	let picking = $state<MessageItem[] | null>(null);
+	/** what the open folder picker moves, and the folder whose siblings it lists */
+	let picking = $state<{ items: MessageItem[]; from: number } | null>(null);
 
 	/** checked conversations, by id; only those still in the list count */
 	const checkedIds = new SvelteSet<number>();
@@ -71,7 +74,7 @@
 
 	// a selection belongs to one folder or search
 	$effect.pre(() => {
-		void folderId;
+		void view;
 		void query;
 		untrack(() => checkedIds.clear());
 	});
@@ -101,11 +104,11 @@
 	const targets = $derived(checked.length ? checked : opened);
 
 	const hrefFor = (m: MessageItem) =>
-		isDrafts && !results ? composeHref({ draft: m.id }) : mailHref(folderId, m.id) + query;
+		isDrafts && !results ? composeHref({ draft: m.id }) : viewHref(view, m.id) + query;
 
 	function open(id?: number, replace = false) {
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved path + query string
-		void goto(mailHref(folderId, id) + query, { replace });
+		void goto(viewHref(view, id) + query, { replace });
 	}
 
 	async function run(action: () => Promise<unknown>) {
@@ -120,14 +123,15 @@
 	}
 
 	function more() {
-		if (results || !data.hasMore) return;
+		if (results || !data?.hasMore) return;
 		if (list.length >= limit) {
 			limit += PAGE;
 		} else if (backfillRequestedAt !== list.length) {
 			// the cache is exhausted: ask the server for older messages
 			backfillRequestedAt = list.length;
 			limit = list.length + 500;
-			void run(() => loadOlder(folderId));
+			const { id } = data.folder;
+			void run(() => loadOlder(id));
 		}
 	}
 
@@ -154,7 +158,8 @@
 
 	/** Opens the folder picker for these conversations (the open one if none is listed). */
 	function pickFolder(items: MessageItem[]) {
-		if (items.length || messageId !== null) picking = items;
+		const from = items[0]?.folderId ?? current?.folderId ?? data?.folder.id;
+		if (from !== undefined && (items.length || messageId !== null)) picking = { items, from };
 	}
 
 	/** Starring a conversation stars its newest message; unstarring clears them all. */
@@ -217,7 +222,7 @@
 			v: () => pickFolder(targets),
 			s: () => toggleStar(targets),
 			u: () => (checked.length ? markItems(checked, false) : markUnread()),
-			c: () => void goto(composeHref({ account: data.folder.accountId })),
+			c: () => void goto(composeHref({ account: accountId })),
 			r: () => reply({}),
 			a: () => reply({ all: true }),
 			f: () => reply({ forward: true }),
@@ -240,17 +245,17 @@
 	<title>
 		{search
 			? `${search.q} · Search`
-			: `${data.folder.unseen ? `(${data.folder.unseen}) ` : ''}${data.folder.name}`} · Postis
+			: `${data?.folder.unseen ? `(${data.folder.unseen}) ` : ''}${label}`} · Postis
 	</title>
 </svelte:head>
 
 <svelte:window {onkeydown} />
 
 {#if picking}
-	{@const items = picking}
+	{@const { items, from } = picking}
 	<MoveDialog
 		bind:open={() => true, (v) => void (v || (picking = null))}
-		folderId={items[0]?.folderId ?? folderId}
+		folderId={from}
 		onpick={(to: number) => move(to, items)}
 	/>
 {/if}
@@ -266,12 +271,12 @@
 		<header class="grid shrink-0 gap-2 border-b border-line px-5 pt-3 pb-2.5">
 			<div class="flex h-8 items-center gap-2">
 				<MenuButton />
-				<h1 class="truncate font-semibold">{data.folder.name}</h1>
-				<span class="truncate text-xs text-muted max-sm:hidden">{data.folder.accountEmail}</span>
+				<h1 class="truncate font-semibold">{label}</h1>
+				<span class="truncate text-xs text-muted max-sm:hidden">{accountEmail}</span>
 				<span class="ml-auto shrink-0 text-xs text-muted tabular-nums">
 					{#if results}
 						{results.messages.length} found
-					{:else}
+					{:else if data}
 						{[data.folder.unseen && `${data.folder.unseen} unread`, `${data.folder.total} total`]
 							.filter(Boolean)
 							.join(' · ')}
@@ -345,7 +350,12 @@
 					</Button>
 				</div>
 			{:else}
-				<SearchBox bind:this={searchBox} {folderId} folderName={data.folder.name} {search} />
+				<SearchBox
+					bind:this={searchBox}
+					href={viewHref(view)}
+					placeholder="Search {data?.folder.name ?? accountEmail ?? 'account'}"
+					{search}
+				/>
 			{/if}
 		</header>
 		{#if error}
@@ -365,7 +375,7 @@
 					{hrefFor}
 					selectedId={current?.id ?? messageId}
 					{showRecipients}
-					hasMore={!results && data.hasMore}
+					hasMore={!results && !!data?.hasMore}
 					onmore={more}
 					onflag={(m: MessageItem, flagged: boolean) => flagItems([m], flagged)}
 					onmove={(to: MoveTarget, m: MessageItem) =>
@@ -376,6 +386,11 @@
 				/>
 			{:else if results}
 				<p class="p-8 text-center text-sm text-muted">Nothing found</p>
+			{:else if !data}
+				<p class="p-8 text-center text-sm text-muted">
+					Search every folder of {accountEmail ?? 'this account'}. Try from:, to:, subject:,
+					is:unread, is:starred
+				</p>
 			{:else if !data.folder.synced}
 				<p class="flex items-center justify-center gap-2 p-8 text-sm text-muted">
 					<Spinner class="size-4" /> Syncing…
@@ -395,7 +410,7 @@
 				<svelte:boundary>
 					<Conversation
 						id={messageId}
-						backHref={mailHref(folderId) + query}
+						backHref={viewHref(view) + query}
 						onmove={move}
 						onpickfolder={() => pickFolder(opened)}
 						onflag={flagMessage}
