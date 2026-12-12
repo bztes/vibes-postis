@@ -27,8 +27,9 @@
 	});
 
 	function pick(id: number) {
-		open = false;
+		// before closing: closing can unmount the parent's state the callback reads
 		onpick(id);
+		open = false;
 	}
 </script>
 
