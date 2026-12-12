@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import FolderInputIcon from '@lucide/svelte/icons/folder-input';
@@ -221,7 +221,11 @@
 			r: () => reply({}),
 			a: () => reply({ all: true }),
 			f: () => reply({ forward: true }),
-			'/': () => searchBox?.focus(),
+			// selecting hides the search box: leave the selection to search
+			'/': () => {
+				checkedIds.clear();
+				void tick().then(() => searchBox?.focus());
+			},
 			Escape: () => (checked.length ? checkedIds.clear() : messageId !== null && open(undefined))
 		};
 		const handler = handlers[e.key];
@@ -274,74 +278,76 @@
 					{/if}
 				</span>
 			</div>
-			<SearchBox bind:this={searchBox} {folderId} folderName={data.folder.name} {search} />
-		</header>
-		{#if checked.length}
-			<div
-				class="flex shrink-0 items-center gap-0.5 border-b border-line bg-primary/10 py-1 pr-2 pl-2.5"
-				role="toolbar"
-				aria-label="Selected conversations"
-			>
-				<input
-					type="checkbox"
-					class="block"
-					aria-label="Select all"
-					checked={checked.length === list.length}
-					indeterminate={checked.length < list.length}
-					onchange={checkAll}
-				/>
-				<span class="mr-auto pl-2 text-sm text-fg tabular-nums">
-					{checked.length} selected
-				</span>
-				{#each moveActions(use) as a (a.to)}
+			<!-- selection replaces search, so a selection never outlives the list it was made in -->
+			{#if checked.length}
+				<div
+					class="-mx-2 flex h-8 items-center gap-0.5 rounded-lg bg-primary/10 pr-0.5 pl-2.5"
+					role="toolbar"
+					aria-label="Selected conversations"
+				>
+					<input
+						type="checkbox"
+						class="block"
+						aria-label="Select all"
+						checked={checked.length === list.length}
+						indeterminate={checked.length < list.length}
+						onchange={checkAll}
+					/>
+					<span class="mr-auto pl-2 text-sm text-fg tabular-nums">
+						{checked.length} selected
+					</span>
+					{#each moveActions(use) as a (a.to)}
+						<Button
+							variant="ghost"
+							size="icon"
+							onclick={() => move(a.to, checked)}
+							aria-label={a.label}
+							title={a.title}
+						>
+							<a.icon />
+						</Button>
+					{/each}
 					<Button
 						variant="ghost"
 						size="icon"
-						onclick={() => move(a.to, checked)}
-						aria-label={a.label}
-						title={a.title}
+						onclick={() => pickFolder(checked)}
+						aria-label="Move to…"
+						title="Move to… (v)"
 					>
-						<a.icon />
+						<FolderInputIcon />
 					</Button>
-				{/each}
-				<Button
-					variant="ghost"
-					size="icon"
-					onclick={() => pickFolder(checked)}
-					aria-label="Move to…"
-					title="Move to… (v)"
-				>
-					<FolderInputIcon />
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon"
-					onclick={() => toggleStar(checked)}
-					aria-label={allFlagged ? 'Remove star' : 'Star'}
-					title="{allFlagged ? 'Remove star' : 'Star'} (s)"
-				>
-					<StarIcon class={allFlagged ? 'fill-current text-warning' : ''} />
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon"
-					onclick={() => markItems(checked, anyUnseen)}
-					aria-label={anyUnseen ? 'Mark as read' : 'Mark as unread'}
-					title={anyUnseen ? 'Mark as read' : 'Mark as unread (u)'}
-				>
-					{#if anyUnseen}<MailOpenIcon />{:else}<MailIcon />{/if}
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon"
-					onclick={() => checkedIds.clear()}
-					aria-label="Clear selection"
-					title="Clear selection (Esc)"
-				>
-					<XIcon />
-				</Button>
-			</div>
-		{/if}
+					<Button
+						variant="ghost"
+						size="icon"
+						onclick={() => toggleStar(checked)}
+						aria-label={allFlagged ? 'Remove star' : 'Star'}
+						title="{allFlagged ? 'Remove star' : 'Star'} (s)"
+					>
+						<StarIcon class={allFlagged ? 'fill-current text-warning' : ''} />
+					</Button>
+					<Button
+						variant="ghost"
+						size="icon"
+						onclick={() => markItems(checked, anyUnseen)}
+						aria-label={anyUnseen ? 'Mark as read' : 'Mark as unread'}
+						title={anyUnseen ? 'Mark as read' : 'Mark as unread (u)'}
+					>
+						{#if anyUnseen}<MailOpenIcon />{:else}<MailIcon />{/if}
+					</Button>
+					<Button
+						variant="ghost"
+						size="icon"
+						onclick={() => checkedIds.clear()}
+						aria-label="Clear selection"
+						title="Clear selection (Esc)"
+					>
+						<XIcon />
+					</Button>
+				</div>
+			{:else}
+				<SearchBox bind:this={searchBox} {folderId} folderName={data.folder.name} {search} />
+			{/if}
+		</header>
 		{#if error}
 			<div class="border-b border-line p-3"><Alert tone="error">{error}</Alert></div>
 		{/if}
