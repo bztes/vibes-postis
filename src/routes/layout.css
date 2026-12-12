@@ -1,11 +1,266 @@
 @import 'tailwindcss';
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
 	--font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+
+	/*
+	 * Accent palette. Only registered here so utilities like `bg-accent-500` exist: the real
+	 * values come from the color scheme (`[data-scheme]` below, set on <html> in app.html).
+	 */
+	--color-accent-50: oklch(0.98 0.02 70);
+	--color-accent-100: oklch(0.95 0.05 70);
+	--color-accent-200: oklch(0.9 0.09 68);
+	--color-accent-300: oklch(0.84 0.13 65);
+	--color-accent-400: oklch(0.77 0.15 62);
+	--color-accent-500: oklch(0.69 0.16 58);
+	--color-accent-600: oklch(0.6 0.15 55);
+	--color-accent-700: oklch(0.52 0.13 52);
+	--color-accent-800: oklch(0.43 0.1 50);
+	--color-accent-900: oklch(0.36 0.08 50);
+	--color-accent-950: oklch(0.25 0.05 50);
+
+	/*
+	 * Semantic colors (light mode). Dark mode overrides live in `.dark` below.
+	 */
+	--color-primary: var(--color-accent-600);
+	--color-primary-hover: var(--color-accent-700);
+	--color-primary-foreground: var(--color-white);
+	--color-link: var(--color-accent-700);
+	--color-ring: var(--color-accent-500);
+
+	/* surfaces: app background, panels, raised elements */
+	--color-bg: oklch(0.97 0.003 var(--neutral-h));
+	--color-surface: var(--color-white);
+	--color-raised: oklch(0.97 0.003 var(--neutral-h));
+	--color-line: oklch(0.923 0.005 var(--neutral-h));
+	--color-fg: oklch(0.216 0.006 var(--neutral-h));
+	--color-muted: oklch(0.553 0.013 var(--neutral-h));
+
+	--color-success: var(--color-emerald-600);
+	--color-warning: var(--color-amber-600);
+	--color-danger: var(--color-red-600);
+	--color-danger-hover: var(--color-red-700);
+	--color-danger-foreground: var(--color-white);
+
+	--animate-slide-up: slide-up 200ms cubic-bezier(0.16, 1, 0.3, 1);
+
+	@keyframes slide-up {
+		from {
+			opacity: 0;
+			transform: translateY(8px) scale(0.98);
+		}
+	}
 }
 
 @layer base {
+	/*
+	 * Color schemes. Each sets the accent hue (--accent-h at step 500), its chroma and how
+	 * much the hue drifts across the scale (amber gets warmer when light, browner when dark),
+	 * plus the hue that tints the neutral surfaces. An element with its own `data-scheme`
+	 * (the swatches in settings) gets that scheme's accent colors.
+	 */
+	:root,
+	[data-scheme='amber'] {
+		--accent-h: 58;
+		--accent-c: 0.16;
+		--accent-drift: 1;
+		--neutral-h: 60;
+	}
+	[data-scheme='rose'] {
+		--accent-h: 22;
+		--accent-c: 0.19;
+		--accent-drift: 0.3;
+		--neutral-h: 20;
+	}
+	[data-scheme='fuchsia'] {
+		--accent-h: 328;
+		--accent-c: 0.22;
+		--accent-drift: 0.2;
+		--neutral-h: 325;
+	}
+	[data-scheme='pink'] {
+		--accent-h: 358;
+		--accent-c: 0.18;
+		--accent-drift: 0.3;
+		--neutral-h: 355;
+	}
+	[data-scheme='violet'] {
+		--accent-h: 298;
+		--accent-c: 0.2;
+		--accent-drift: 0.3;
+		--neutral-h: 295;
+	}
+	[data-scheme='blue'] {
+		--accent-h: 264;
+		--accent-c: 0.2;
+		--accent-drift: 0.4;
+		--neutral-h: 262;
+	}
+	[data-scheme='sky'] {
+		--accent-h: 222;
+		--accent-c: 0.13;
+		--accent-drift: 0.2;
+		--neutral-h: 222;
+	}
+	[data-scheme='teal'] {
+		--accent-h: 185;
+		--accent-c: 0.12;
+		--accent-drift: 0;
+		--neutral-h: 190;
+	}
+	[data-scheme='green'] {
+		--accent-h: 158;
+		--accent-c: 0.16;
+		--accent-drift: 0.4;
+		--neutral-h: 155;
+	}
+	[data-scheme='lime'] {
+		--accent-h: 128;
+		--accent-c: 0.18;
+		--accent-drift: 0.5;
+		--neutral-h: 125;
+	}
+	[data-scheme='gold'] {
+		--accent-h: 95;
+		--accent-c: 0.15;
+		--accent-drift: 0.6;
+		--neutral-h: 90;
+	}
+	[data-scheme='slate'] {
+		--accent-h: 260;
+		--accent-c: 0.04;
+		--accent-drift: 0;
+		--neutral-h: 260;
+	}
+
+	:root,
+	[data-scheme] {
+		--color-accent-50: oklch(
+			0.98 calc(var(--accent-c) * 0.125) calc(var(--accent-h) + 12 * var(--accent-drift))
+		);
+		--color-accent-100: oklch(
+			0.95 calc(var(--accent-c) * 0.31) calc(var(--accent-h) + 12 * var(--accent-drift))
+		);
+		--color-accent-200: oklch(
+			0.9 calc(var(--accent-c) * 0.56) calc(var(--accent-h) + 10 * var(--accent-drift))
+		);
+		--color-accent-300: oklch(
+			0.84 calc(var(--accent-c) * 0.81) calc(var(--accent-h) + 7 * var(--accent-drift))
+		);
+		--color-accent-400: oklch(
+			0.77 calc(var(--accent-c) * 0.94) calc(var(--accent-h) + 4 * var(--accent-drift))
+		);
+		--color-accent-500: oklch(0.69 var(--accent-c) var(--accent-h));
+		--color-accent-600: oklch(
+			0.6 calc(var(--accent-c) * 0.94) calc(var(--accent-h) - 3 * var(--accent-drift))
+		);
+		--color-accent-700: oklch(
+			0.52 calc(var(--accent-c) * 0.81) calc(var(--accent-h) - 6 * var(--accent-drift))
+		);
+		--color-accent-800: oklch(
+			0.43 calc(var(--accent-c) * 0.62) calc(var(--accent-h) - 8 * var(--accent-drift))
+		);
+		--color-accent-900: oklch(
+			0.36 calc(var(--accent-c) * 0.5) calc(var(--accent-h) - 8 * var(--accent-drift))
+		);
+		--color-accent-950: oklch(
+			0.25 calc(var(--accent-c) * 0.31) calc(var(--accent-h) - 8 * var(--accent-drift))
+		);
+	}
+
+	.dark {
+		--color-primary: var(--color-accent-400);
+		--color-primary-hover: var(--color-accent-300);
+		--color-primary-foreground: oklch(0.147 0.004 var(--neutral-h));
+		--color-link: var(--color-accent-400);
+		--color-ring: var(--color-accent-400);
+
+		--color-bg: oklch(0.16 0.006 var(--neutral-h));
+		--color-surface: oklch(0.205 0.007 var(--neutral-h));
+		--color-raised: oklch(0.255 0.008 var(--neutral-h));
+		--color-line: oklch(0.3 0.009 var(--neutral-h));
+		--color-fg: oklch(0.97 0.003 var(--neutral-h));
+		--color-muted: oklch(0.709 0.01 var(--neutral-h));
+
+		--color-success: var(--color-emerald-400);
+		--color-warning: var(--color-amber-400);
+		--color-danger: var(--color-red-500);
+		--color-danger-hover: var(--color-red-600);
+	}
+
 	html {
-		@apply bg-zinc-50 text-zinc-900 antialiased;
+		@apply bg-bg text-fg antialiased;
+		color-scheme: light;
+	}
+	html.dark {
+		color-scheme: dark;
+	}
+	::selection {
+		@apply bg-primary/30;
+	}
+	button:not(:disabled),
+	[role='button']:not(:disabled) {
+		cursor: pointer;
+	}
+	dialog::backdrop {
+		@apply bg-black/60 backdrop-blur-sm;
+	}
+
+	/* checkboxes drawn like the text fields: the native box ignores the theme. Switch hides its own. */
+	:root {
+		--checkbox-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5'/%3E%3C/svg%3E");
+		--checkbox-dash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.25' stroke-linecap='round'%3E%3Cpath d='M4.5 8h7'/%3E%3C/svg%3E");
+	}
+	.dark {
+		--checkbox-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23141416' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5'/%3E%3C/svg%3E");
+		--checkbox-dash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23141416' stroke-width='2.25' stroke-linecap='round'%3E%3Cpath d='M4.5 8h7'/%3E%3C/svg%3E");
+	}
+	input[type='checkbox']:not([role='switch']) {
+		@apply size-4 shrink-0 cursor-pointer appearance-none rounded-[5px] border border-line bg-surface bg-center bg-no-repeat shadow-xs transition-colors;
+		background-size: 100%;
+		&:hover:not(:disabled) {
+			@apply border-muted/60;
+		}
+		&:checked,
+		&:indeterminate {
+			@apply border-primary bg-primary;
+		}
+		&:checked:hover:not(:disabled),
+		&:indeterminate:hover:not(:disabled) {
+			@apply border-primary-hover bg-primary-hover;
+		}
+		&:checked {
+			background-image: var(--checkbox-check);
+		}
+		&:indeterminate {
+			background-image: var(--checkbox-dash);
+		}
+		&:focus-visible {
+			@apply ring-3 ring-ring/30 outline-none;
+		}
+		&:disabled {
+			@apply cursor-not-allowed opacity-50;
+		}
+	}
+
+	/* asked for less motion: everything settles at once; only spinners keep turning, they say "busy" */
+	@media (prefers-reduced-motion: reduce) {
+		*:not(.animate-spin),
+		::before,
+		::after {
+			animation-duration: 0.01ms !important;
+			animation-iteration-count: 1 !important;
+			transition-duration: 0.01ms !important;
+			scroll-behavior: auto !important;
+		}
+	}
+}
+
+@utility scrollbar-none {
+	scrollbar-width: none;
+	&::-webkit-scrollbar {
+		display: none;
 	}
 }

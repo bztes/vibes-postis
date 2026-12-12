@@ -1,6 +1,5 @@
 <script lang="ts">
 	import ForwardIcon from '@lucide/svelte/icons/forward';
-	import LoaderCircleIcon from '@lucide/svelte/icons/loader-circle';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import ReplyIcon from '@lucide/svelte/icons/reply';
 	import ReplyAllIcon from '@lucide/svelte/icons/reply-all';
@@ -8,7 +7,7 @@
 	import type { ThreadMessage } from '#lib/remote/mail.remote.js';
 	import { displayName, formatAddress, fullDate, listDate } from '#lib/format.js';
 	import { composeHref } from '#lib/paths.js';
-	import { Badge, Button } from '#lib/components/ui/index.js';
+	import { Badge, Button, Spinner } from '#lib/components/ui/index.js';
 	import MessageBody from './MessageBody.svelte';
 
 	let {
@@ -30,7 +29,7 @@
 <section
 	class={[
 		'rounded-xl border',
-		open ? 'border-zinc-200 bg-white shadow-xs' : 'border-zinc-100 bg-zinc-50/60'
+		open ? 'border-line bg-surface shadow-xs' : 'border-line bg-raised/60'
 	]}
 >
 	<div class="flex items-start gap-3 px-3 py-3 sm:px-5">
@@ -41,24 +40,24 @@
 			onclick={ontoggle}
 		>
 			<span
-				class="grid size-9 shrink-0 place-items-center rounded-full bg-zinc-200 text-sm font-semibold text-zinc-700 uppercase"
+				class="grid size-9 shrink-0 place-items-center rounded-full bg-primary/15 text-sm font-semibold text-link uppercase"
 				aria-hidden="true"
 			>
 				{displayName(sender).slice(0, 1) || '?'}
 			</span>
 			<span class="min-w-0 flex-1 text-sm">
 				<span class="flex flex-wrap items-baseline gap-x-2">
-					<span class={['text-zinc-900', !m.seen ? 'font-bold' : 'font-semibold']}>
+					<span class={['text-fg', !m.seen ? 'font-bold' : 'font-semibold']}>
 						{displayName(sender) || '(unknown sender)'}
 					</span>
-					{#if open && sender?.name}<span class="text-zinc-500">{sender.address}</span>{/if}
-					{#if m.draft}<Badge tone="warn">Draft</Badge>{/if}
+					{#if open && sender?.name}<span class="text-muted">{sender.address}</span>{/if}
+					{#if m.draft}<Badge tone="warning">Draft</Badge>{/if}
 					{#if m.specialUse === '\\Sent' || m.specialUse === '\\Trash' || m.specialUse === '\\Junk'}
 						<Badge>{m.folderName}</Badge>
 					{/if}
 				</span>
 				<span
-					class="mt-0.5 block truncate text-zinc-500"
+					class="mt-0.5 block truncate text-muted"
 					title={open ? recipients.map(formatAddress).join(', ') : undefined}
 				>
 					to {m.to.map(displayName).join(', ') || '(nobody)'}
@@ -67,7 +66,7 @@
 			</span>
 		</button>
 		<time
-			class="shrink-0 pt-0.5 text-xs text-zinc-500"
+			class="shrink-0 pt-0.5 text-xs text-muted"
 			datetime={m.date.toISOString()}
 			title={fullDate(m.date)}
 		>
@@ -76,8 +75,8 @@
 		<button
 			type="button"
 			class={[
-				'-mt-1 grid size-7 shrink-0 place-items-center rounded-md hover:bg-zinc-100',
-				m.flagged ? 'text-amber-500' : 'text-zinc-300 hover:text-zinc-500'
+				'-mt-1 grid size-7 shrink-0 place-items-center rounded-md hover:bg-raised',
+				m.flagged ? 'text-warning' : 'text-muted/50 hover:text-fg'
 			]}
 			aria-label={m.flagged ? 'Remove star' : 'Star'}
 			aria-pressed={m.flagged}
@@ -91,18 +90,18 @@
 		<svelte:boundary>
 			<MessageBody id={m.id} />
 			{#snippet pending()}
-				<p class="flex items-center gap-2 px-5 pb-5 text-sm text-zinc-500 sm:pl-17">
-					<LoaderCircleIcon class="size-4 animate-spin" /> Loading…
+				<p class="flex items-center gap-2 px-5 pb-5 text-sm text-muted sm:pl-17">
+					<Spinner class="size-4" /> Loading…
 				</p>
 			{/snippet}
 			{#snippet failed(e, retry)}
-				<p class="px-5 pb-5 text-sm text-zinc-600 sm:pl-17">
+				<p class="px-5 pb-5 text-sm text-muted sm:pl-17">
 					{(e as { body?: { message?: string } }).body?.message ?? 'Could not load this message.'}
-					<button class="font-medium text-zinc-900 underline" onclick={retry}>Try again</button>
+					<button class="font-medium text-link underline" onclick={retry}>Try again</button>
 				</p>
 			{/snippet}
 		</svelte:boundary>
-		<div class="flex flex-wrap gap-1 border-t border-zinc-100 px-3 py-2 sm:px-5">
+		<div class="flex flex-wrap gap-1 border-t border-line px-3 py-2 sm:px-5">
 			{#if m.draft}
 				<Button size="sm" variant="ghost" href={composeHref({ draft: m.id })}>
 					<PencilIcon /> Edit draft

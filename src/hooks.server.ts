@@ -7,6 +7,7 @@ import { SESSION_COOKIE, STAGE_PATHS, stageRoute, validateSession } from '#lib/s
 import { pruneBlobs } from '#lib/server/blobs.js';
 import { startAllSyncs } from '#lib/server/mail/sync.js';
 import { pruneUploads } from '#lib/server/uploads.js';
+import { APPEARANCE_DEFAULTS } from '#lib/theme.js';
 
 export const init: ServerInit = async () => {
 	if (building) return;
@@ -48,7 +49,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 			redirect(303, back === '/' ? '/login' : `/login?to=${encodeURIComponent(back)}`);
 		}
 	}
-	return resolve(event);
+	// theme and color scheme are in place before the first paint (see app.html)
+	const { theme, scheme } = current?.user ?? APPEARANCE_DEFAULTS;
+	return resolve(event, {
+		transformPageChunk: ({ html }) =>
+			html.replace('%app.theme%', theme).replace('%app.scheme%', scheme)
+	});
 };
 
 export const handleError: HandleServerError = ({ kind, error }) => {

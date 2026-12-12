@@ -104,17 +104,17 @@
 		{/if}
 	{/snippet}
 	{#if !supported}
-		<div class="border-b border-zinc-100 px-5 py-3">
+		<div class="border-b border-line px-5 py-3">
 			<Alert>This browser does not support passkeys.</Alert>
 		</div>
 	{/if}
-	<ul class="divide-y divide-zinc-100">
+	<ul class="divide-y divide-line">
 		{#each passkeys as passkey (passkey.id)}
 			<li class="flex items-center gap-3 px-5 py-3">
-				<FingerprintIcon class="size-4 shrink-0 text-zinc-400" />
+				<FingerprintIcon class="size-4 shrink-0 text-muted" />
 				<div class="min-w-0 flex-1">
 					<p class="truncate text-sm font-medium">{passkey.name}</p>
-					<p class="truncate text-xs text-zinc-500">
+					<p class="truncate text-xs text-muted">
 						Added {date(passkey.createdAt)} ·
 						{passkey.lastUsedAt ? `last used ${date(passkey.lastUsedAt)}` : 'not used yet'}
 					</p>
@@ -140,7 +140,7 @@
 				</Button>
 			</li>
 		{:else}
-			<li class="px-5 py-6 text-center text-sm text-zinc-500">No passkeys yet.</li>
+			<li class="px-5 py-6 text-center text-sm text-muted">No passkeys yet.</li>
 		{/each}
 	</ul>
 </Card>
@@ -166,7 +166,7 @@
 			}}
 		>
 			{#if current.kind === 'remove'}
-				<p class="text-sm text-zinc-600">
+				<p class="text-sm text-muted">
 					You can no longer sign in with this passkey. Your password still works.
 				</p>
 			{:else}

@@ -30,15 +30,15 @@
 
 	<button
 		type="button"
-		class="flex items-center gap-1 justify-self-start text-sm font-medium text-zinc-600 hover:text-zinc-900"
+		class="flex items-center gap-1 justify-self-start text-sm font-medium text-muted hover:text-fg"
 		aria-expanded={advanced}
 		onclick={() => (advanced = !advanced)}
 	>
 		<ChevronDownIcon class={['size-4 transition-transform', advanced || '-rotate-90']} />
 		Server settings
 	</button>
-	<div class={['grid gap-4 rounded-lg bg-zinc-50 p-4', !advanced && 'hidden']}>
-		<p class="text-xs text-zinc-500">
+	<div class={['grid gap-4 rounded-lg bg-raised p-4', !advanced && 'hidden']}>
+		<p class="text-xs text-muted">
 			Leave empty to detect: Postis tries mail.&lt;domain&gt;, imap.&lt;domain&gt; and the domain
 			itself. Ports 993/465 use TLS, 143/587 STARTTLS.
 		</p>

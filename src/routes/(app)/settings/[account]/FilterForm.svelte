@@ -3,7 +3,15 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { FIELD_LABELS, OP_LABELS, type Filter } from '#lib/filters.js';
-	import { Button, Checkbox, Field, FormActions, Input } from '#lib/components/ui/index.js';
+	import {
+		Button,
+		Checkbox,
+		Field,
+		FormActions,
+		Input,
+		Select,
+		input
+	} from '#lib/components/ui/index.js';
 
 	let {
 		filter,
@@ -24,8 +32,8 @@
 	let f = $state(untrack(() => $state.snapshot(filter)));
 	let issue = $state('');
 
-	const select =
-		'h-9 rounded-lg border border-zinc-300 bg-white px-2 text-sm shadow-xs focus:border-indigo-500 focus:outline-none';
+	const options = <K extends string>(labels: Record<K, string>) =>
+		(Object.entries(labels) as [K, string][]).map(([value, label]) => ({ value, label }));
 
 	function submit(e: SubmitEvent) {
 		e.preventDefault();
@@ -55,9 +63,9 @@
 	</Field>
 
 	<fieldset class="grid gap-2">
-		<legend class="mb-1.5 text-sm font-medium text-zinc-800">
+		<legend class="mb-1.5 text-sm font-medium text-fg">
 			When
-			<select bind:value={f.match} class="mx-1 rounded border-zinc-300 text-sm" aria-label="Match">
+			<select bind:value={f.match} class="mx-1 rounded border-line text-sm" aria-label="Match">
 				<option value="all">all</option>
 				<option value="any">any</option>
 			</select>
@@ -65,16 +73,18 @@
 		</legend>
 		{#each f.conditions as c, i (i)}
 			<div class="flex flex-wrap items-center gap-2">
-				<select bind:value={c.field} class={select} aria-label="Field">
-					{#each Object.entries(FIELD_LABELS) as [value, label] (value)}
-						<option {value}>{label}</option>
-					{/each}
-				</select>
-				<select bind:value={c.op} class={select} aria-label="Comparison">
-					{#each Object.entries(OP_LABELS) as [value, label] (value)}
-						<option {value}>{label}</option>
-					{/each}
-				</select>
+				<Select
+					bind:value={c.field}
+					options={options(FIELD_LABELS)}
+					class="w-auto"
+					aria-label="Field"
+				/>
+				<Select
+					bind:value={c.op}
+					options={options(OP_LABELS)}
+					class="w-auto"
+					aria-label="Comparison"
+				/>
 				<Input bind:value={c.value} class="min-w-32 flex-1" aria-label="Value" />
 				<Button
 					type="button"
@@ -101,13 +111,13 @@
 	</fieldset>
 
 	<fieldset class="grid gap-3">
-		<legend class="mb-1.5 text-sm font-medium text-zinc-800">Then</legend>
+		<legend class="mb-1.5 text-sm font-medium text-fg">Then</legend>
 		{#if canMove}
 			<label class="flex items-center gap-2 text-sm">
-				<span class="w-20 shrink-0 text-zinc-600">Move to</span>
+				<span class="w-20 shrink-0 text-muted">Move to</span>
 				<select
 					bind:value={f.actions.moveTo}
-					class={[select, 'flex-1']}
+					class={input({ class: 'flex-1 pr-8' })}
 					disabled={f.actions.delete}
 				>
 					<option value="">— keep in Inbox —</option>
@@ -118,7 +128,7 @@
 			</label>
 		{/if}
 		<label class="flex items-center gap-2 text-sm">
-			<span class="w-20 shrink-0 text-zinc-600">Forward to</span>
+			<span class="w-20 shrink-0 text-muted">Forward to</span>
 			<Input bind:value={f.actions.forwardTo} type="email" placeholder="optional" class="flex-1" />
 		</label>
 		{#if canFlag}
@@ -137,7 +147,7 @@
 		/>
 	</fieldset>
 
-	{#if issue}<p class="text-sm text-rose-600">{issue}</p>{/if}
+	{#if issue}<p class="text-sm text-danger">{issue}</p>{/if}
 	<FormActions>
 		<Button type="button" variant="secondary" onclick={oncancel}>Cancel</Button>
 		<Button type="submit">Done</Button>

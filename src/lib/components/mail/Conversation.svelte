@@ -63,7 +63,7 @@
 
 <article class="min-h-full">
 	<div
-		class="sticky top-0 z-10 flex items-center gap-1 border-b border-zinc-100 bg-white/95 px-4 py-2 backdrop-blur"
+		class="sticky top-0 z-10 flex items-center gap-1 border-b border-line bg-surface/95 px-4 py-2 backdrop-blur"
 	>
 		<Button href={backHref} variant="ghost" size="icon" class="lg:hidden" aria-label="Back to list">
 			<ArrowLeftIcon />
@@ -90,9 +90,9 @@
 	</div>
 
 	{#if !messages.length}
-		<p class="p-12 text-center text-sm text-zinc-500">This conversation is no longer here.</p>
+		<p class="p-12 text-center text-sm text-muted">This conversation is no longer here.</p>
 	{:else}
-		<h1 class="px-4 pt-6 pb-3 text-xl font-semibold text-zinc-900 sm:px-8">{subject}</h1>
+		<h1 class="px-4 pt-6 pb-3 text-xl font-semibold text-fg sm:px-8">{subject}</h1>
 		<div class="grid gap-3 px-2 pb-6 sm:px-6">
 			{#each messages as m (m.id)}
 				<MessageCard

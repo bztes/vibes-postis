@@ -2,7 +2,6 @@
 	import { untrack } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import LoaderCircleIcon from '@lucide/svelte/icons/loader-circle';
 	import PaperclipIcon from '@lucide/svelte/icons/paperclip';
 	import SendIcon from '@lucide/svelte/icons/send';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
@@ -14,7 +13,7 @@
 		type ComposeStart
 	} from '#lib/remote/compose.remote.js';
 	import { fileSize } from '#lib/format.js';
-	import { Alert, Button } from '#lib/components/ui/index.js';
+	import { Alert, Button, Spinner } from '#lib/components/ui/index.js';
 	import MenuButton from '#lib/components/MenuButton.svelte';
 	import RecipientInput from './RecipientInput.svelte';
 
@@ -257,10 +256,10 @@
 		if (e.dataTransfer?.files.length) void upload(e.dataTransfer.files);
 	}}
 >
-	<header class="flex h-14 shrink-0 items-center gap-2 border-b border-zinc-100 px-4 sm:px-6">
+	<header class="flex h-14 shrink-0 items-center gap-2 border-b border-line px-4 sm:px-6">
 		<MenuButton />
 		<h1 class="truncate font-semibold">{titles[mode]}</h1>
-		<span class="text-xs text-zinc-500" aria-live="polite">
+		<span class="text-xs text-muted" aria-live="polite">
 			{#if status === 'saving'}Saving…{:else if status === 'saved' && !dirty}Draft saved{/if}
 		</span>
 		<div class="ml-auto flex items-center gap-1">
@@ -277,11 +276,12 @@
 			</Button>
 			<Button
 				type="submit"
-				disabled={status === 'sending' || status === 'done'}
+				loading={status === 'sending'}
+				disabled={status === 'done'}
 				title="Send (Ctrl+Enter)"
 			>
 				{#if status === 'sending'}
-					<LoaderCircleIcon class="animate-spin" /> Sending…
+					Sending…
 				{:else}
 					<SendIcon /> Send
 				{/if}
@@ -290,15 +290,15 @@
 	</header>
 
 	{#if error}
-		<div class="border-b border-zinc-100 px-4 py-2 sm:px-6">
+		<div class="border-b border-line px-4 py-2 sm:px-6">
 			<Alert tone="error">{error}</Alert>
 		</div>
 	{/if}
 
 	<div class="flex flex-1 flex-col overflow-y-auto">
 		{#if init.senders.length > 1}
-			<div class="flex items-center gap-2 border-b border-zinc-100 px-4 py-1.5 sm:px-6">
-				<label for="from" class="w-12 shrink-0 text-sm text-zinc-500">From</label>
+			<div class="flex items-center gap-2 border-b border-line px-4 py-1.5 sm:px-6">
+				<label for="from" class="w-12 shrink-0 text-sm text-muted">From</label>
 				<select
 					id="from"
 					bind:value={
@@ -330,7 +330,7 @@
 			{#if !showCc}
 				<button
 					type="button"
-					class="absolute top-2.5 right-4 text-xs font-medium text-zinc-500 hover:text-zinc-900 sm:right-6"
+					class="absolute top-2.5 right-4 text-xs font-medium text-muted hover:text-fg sm:right-6"
 					onclick={() => (showCc = true)}
 				>
 					Cc / Bcc
@@ -341,8 +341,8 @@
 			<RecipientInput bind:this={fields[1]} label="Cc" bind:value={cc} />
 			<RecipientInput bind:this={fields[2]} label="Bcc" bind:value={bcc} />
 		{/if}
-		<div class="flex items-center gap-2 border-b border-zinc-100 px-4 py-1.5 sm:px-6">
-			<label for="subject" class="w-12 shrink-0 text-sm text-zinc-500">Subject</label>
+		<div class="flex items-center gap-2 border-b border-line px-4 py-1.5 sm:px-6">
+			<label for="subject" class="w-12 shrink-0 text-sm text-muted">Subject</label>
 			<input
 				id="subject"
 				bind:value={subject}
@@ -356,24 +356,24 @@
 			bind:value={body}
 			aria-label="Message"
 			autofocus={mode === 'reply' || mode === 'replyAll'}
-			class="min-h-60 w-full flex-1 resize-none px-4 py-4 text-sm leading-relaxed text-zinc-900 focus:outline-none sm:px-6"
+			class="min-h-60 w-full flex-1 resize-none px-4 py-4 text-sm leading-relaxed text-fg focus:outline-none sm:px-6"
 			{@attach (node: HTMLTextAreaElement) => {
 				// replies start above the quote
 				if (mode === 'reply' || mode === 'replyAll' || mode === 'forward')
 					node.setSelectionRange(0, 0);
 			}}></textarea>
 
-		<div class="flex flex-wrap items-center gap-2 border-t border-zinc-100 px-4 py-3 sm:px-6">
+		<div class="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3 sm:px-6">
 			{#each attachments as a (a.id)}
 				<span
-					class="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 py-1 pr-1 pl-2.5 text-sm"
+					class="inline-flex items-center gap-1.5 rounded-lg border border-line py-1 pr-1 pl-2.5 text-sm"
 				>
-					<PaperclipIcon class="size-3.5 text-zinc-400" />
+					<PaperclipIcon class="size-3.5 text-muted" />
 					<span class="max-w-48 truncate" title={a.name}>{a.name}</span>
-					<span class="text-xs text-zinc-500">{fileSize(a.size)}</span>
+					<span class="text-xs text-muted">{fileSize(a.size)}</span>
 					<button
 						type="button"
-						class="grid size-6 place-items-center rounded text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
+						class="grid size-6 place-items-center rounded text-muted hover:bg-raised hover:text-fg"
 						aria-label="Remove {a.name}"
 						onclick={() => (attachments = attachments.filter((x) => x.id !== a.id))}
 					>
@@ -383,14 +383,14 @@
 			{/each}
 			{#each uploading as p (p.key)}
 				<span
-					class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-zinc-300 px-2.5 py-1 text-sm text-zinc-500"
+					class="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-line px-2.5 py-1 text-sm text-muted"
 				>
-					<LoaderCircleIcon class="size-3.5 animate-spin" />
+					<Spinner class="size-3.5" />
 					<span class="max-w-48 truncate">{p.name}</span>
 				</span>
 			{/each}
 			<label
-				class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
+				class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm font-medium text-muted hover:bg-raised hover:text-fg"
 			>
 				<PaperclipIcon class="size-4" /> Attach files
 				<input
@@ -404,13 +404,13 @@
 					}}
 				/>
 			</label>
-			<span class="ml-auto text-xs text-zinc-400 max-sm:hidden">from {sender.email}</span>
+			<span class="ml-auto text-xs text-muted max-sm:hidden">from {sender.email}</span>
 		</div>
 	</div>
 
 	{#if dragging}
 		<div
-			class="pointer-events-none absolute inset-2 grid place-items-center rounded-xl border-2 border-dashed border-indigo-400 bg-indigo-50/80 text-sm font-medium text-indigo-700"
+			class="pointer-events-none absolute inset-2 grid place-items-center rounded-xl border-2 border-dashed border-primary bg-primary/10 text-sm font-medium text-link"
 		>
 			Drop files to attach them
 		</div>

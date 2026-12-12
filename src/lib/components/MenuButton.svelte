@@ -10,7 +10,7 @@
 <button
 	type="button"
 	class={[
-		'-ml-1.5 grid size-8 shrink-0 place-items-center rounded-md text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 md:hidden',
+		'-ml-1.5 grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-raised hover:text-fg md:hidden',
 		className
 	]}
 	aria-label="Open folders"

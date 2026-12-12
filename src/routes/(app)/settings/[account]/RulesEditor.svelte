@@ -21,6 +21,7 @@
 		Dialog,
 		Field,
 		Input,
+		Switch,
 		Textarea
 	} from '#lib/components/ui/index.js';
 	import FilterForm from './FilterForm.svelte';
@@ -101,7 +102,7 @@
 	description="Answers incoming mail automatically, once per sender within the chosen number of days."
 >
 	{#if !has('vacation')}
-		<p class="text-sm text-zinc-500">Your mail server does not support vacation replies.</p>
+		<p class="text-sm text-muted">Your mail server does not support vacation replies.</p>
 	{:else}
 		<div class="grid gap-4">
 			<Checkbox label="Send a vacation reply" bind:checked={rules.vacation.enabled} />
@@ -123,7 +124,6 @@
 					<Textarea
 						bind:value={rules.vacation.body}
 						rows={6}
-						class="font-sans"
 						placeholder="I'm away until … and will answer when I'm back."
 					/>
 				</Field>
@@ -145,18 +145,13 @@
 			<PlusIcon /> Add filter
 		</Button>
 	{/snippet}
-	<ul class="divide-y divide-zinc-100">
+	<ul class="divide-y divide-line">
 		{#each rules.filters as f, i (f.id)}
 			<li class={['flex items-center gap-3 px-5 py-3', !f.enabled && 'opacity-60']}>
-				<input
-					type="checkbox"
-					bind:checked={f.enabled}
-					class="size-4 accent-zinc-900"
-					aria-label="Use {f.name || 'this filter'}"
-				/>
+				<Switch bind:checked={f.enabled} aria-label="Use {f.name || 'this filter'}" />
 				<div class="min-w-0 flex-1">
 					<p class="truncate text-sm font-medium">{f.name || 'Unnamed filter'}</p>
-					<p class="truncate text-xs text-zinc-500" title={summary(f)}>{summary(f)}</p>
+					<p class="truncate text-xs text-muted" title={summary(f)}>{summary(f)}</p>
 				</div>
 				<div class="flex shrink-0 items-center">
 					<Button
@@ -196,17 +191,17 @@
 				</div>
 			</li>
 		{:else}
-			<li class="px-5 py-6 text-center text-sm text-zinc-500">No filters yet.</li>
+			<li class="px-5 py-6 text-center text-sm text-muted">No filters yet.</li>
 		{/each}
 	</ul>
 </Card>
 
 <div
-	class="sticky bottom-0 -mx-4 flex items-center justify-end gap-3 border-t border-zinc-200 bg-zinc-50/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border"
+	class="sticky bottom-0 -mx-4 flex items-center justify-end gap-3 border-t border-line bg-bg/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border"
 >
-	{#if error}<span class="flex-1 text-sm text-rose-600">{error}</span>
-	{:else if done && !dirty}<span class="flex-1 text-sm text-emerald-700">Saved on the server</span>
-	{:else if dirty}<span class="flex-1 text-sm text-zinc-500">Unsaved changes</span>{/if}
+	{#if error}<span class="flex-1 text-sm text-danger">{error}</span>
+	{:else if done && !dirty}<span class="flex-1 text-sm text-success">Saved on the server</span>
+	{:else if dirty}<span class="flex-1 text-sm text-muted">Unsaved changes</span>{/if}
 	<Button onclick={save} disabled={busy || !dirty}>{busy ? 'Saving…' : 'Save'}</Button>
 </div>
 

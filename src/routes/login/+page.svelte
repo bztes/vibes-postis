@@ -92,7 +92,7 @@
 <div class="mb-8 text-center">
 	<h1 class="text-xl font-semibold">{heading}</h1>
 	{#if signingUp}
-		<p class="mt-2 text-sm text-zinc-500">
+		<p class="mt-2 text-sm text-muted">
 			Create your Postis login. You add your mail accounts afterwards.
 		</p>
 	{/if}
@@ -102,7 +102,7 @@
 	<div class="mb-4"><Alert tone="error">This invite link is no longer valid.</Alert></div>
 {/if}
 
-<form {...form} class="grid gap-4 rounded-xl border border-zinc-200 bg-white p-6 shadow-xs">
+<form {...form} class="grid gap-4 rounded-xl border border-line bg-surface p-6 shadow-xs">
 	{#each form.fields.allIssues()?.filter((i) => !i.path.length) ?? [] as issue (issue.message)}
 		<Alert tone="error">{issue.message}</Alert>
 	{/each}
@@ -152,11 +152,11 @@
 {/if}
 
 {#if mode === 'open' && !invite}
-	<p class="mt-4 text-center text-sm text-zinc-500">
+	<p class="mt-4 text-center text-sm text-muted">
 		{signingUp ? 'Already have a login?' : 'No login yet?'}
 		<button
 			type="button"
-			class="font-medium text-zinc-900 underline-offset-2 hover:underline"
+			class="font-medium text-link underline-offset-2 hover:underline"
 			onclick={() => (chosen = signingUp ? 'login' : 'signup')}
 		>
 			{signingUp ? 'Sign in' : 'Create one'}

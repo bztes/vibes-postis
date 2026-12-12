@@ -424,10 +424,14 @@ async function byFolder(userId: string, messageIds: number[]) {
 		.from(message)
 		.where(inArray(message.id, messageIds));
 	const groups = new Map<number, number[]>();
-	for (const r of rows) groups.set(r.folderId, [...(groups.get(r.folderId) ?? []), r.id]);
-	const out = [];
-	for (const [folderId, ids] of groups) out.push({ ...(await ownedFolder(userId, folderId)), ids });
-	return out;
+	for (const r of rows) {
+		let g = groups.get(r.folderId);
+		if (!g) groups.set(r.folderId, (g = []));
+		g.push(r.id);
+	}
+	return Promise.all(
+		[...groups].map(async ([folderId, ids]) => ({ ...(await ownedFolder(userId, folderId)), ids }))
+	);
 }
 
 export const setFlags = command(
@@ -454,18 +458,20 @@ export const moveTo = command(
 	}),
 	async ({ ids, to }) => {
 		const me = requireUserOr401();
+		const fixed = typeof to === 'number' ? (await ownedFolder(me.id, to)).folder : null;
+		/** the target folder per account, looked up once */
+		const targets = new Map<string, Folder>();
 		for (const { folder: f, account, ids: group } of await byFolder(me.id, ids)) {
-			let target: Folder | null;
-			if (typeof to === 'number') {
-				target = (await ownedFolder(me.id, to)).folder;
-				if (target.accountId !== account.id)
+			let target: Folder | null = fixed ?? targets.get(account.id) ?? null;
+			if (fixed) {
+				if (fixed.accountId !== account.id)
 					error(400, 'Moving between accounts is not supported yet');
-			} else {
+			} else if (!target) {
 				const uses =
 					to === 'archive' ? (await modelOf(account)).archiveUses : [ROLE_USE[to as Role]];
-				target = null;
 				for (const use of uses) target ??= await folderByUse(account.id, use);
 				if (!target) error(400, `This account has no ${to} folder`);
+				targets.set(account.id, target);
 			}
 			// "delete" in Trash means delete for good
 			if (to === 'trash' && f.specialUse === '\\Trash') target = null;

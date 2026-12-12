@@ -1,9 +1,36 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="%app.theme%" data-scheme="%app.scheme%">
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="text-scale" content="scale" />
+		<meta name="theme-color" content="#f5f5f4" />
+		<script>
+			try {
+				// the user's light / dark choice, or follow the system (see lib/theme.ts);
+				// the `.dark` class switches the tokens in layout.css
+				const root = document.documentElement;
+				const media = matchMedia('(prefers-color-scheme: dark)');
+				const apply = () => {
+					const t = root.dataset.theme;
+					const dark = t === 'dark' || (t !== 'light' && media.matches);
+					root.classList.toggle('dark', dark);
+					// the scheme's background once the stylesheet is in, a neutral one before
+					const bg = getComputedStyle(root).backgroundColor;
+					document
+						.querySelector('meta[name="theme-color"]')
+						.setAttribute(
+							'content',
+							bg && bg !== 'rgba(0, 0, 0, 0)' ? bg : dark ? '#1b1917' : '#f5f5f4'
+						);
+				};
+				apply();
+				media.addEventListener('change', apply);
+				new MutationObserver(apply).observe(root, {
+					attributeFilter: ['data-theme', 'data-scheme']
+				});
+			} catch {}
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">

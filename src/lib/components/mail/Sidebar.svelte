@@ -2,9 +2,9 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
-	import LoaderCircleIcon from '@lucide/svelte/icons/loader-circle';
 	import { sidebar } from '#lib/remote/mail.remote.js';
 	import { mailHref } from '#lib/paths.js';
+	import { Spinner } from '#lib/components/ui/index.js';
 	import FolderIcon from './FolderIcon.svelte';
 	import { drag } from './drag.js';
 
@@ -22,18 +22,18 @@
 <nav class="grid gap-5" aria-label="Folders">
 	{#each accounts as account (account.id)}
 		<section>
-			<h2 class="flex items-center gap-1.5 px-2 pb-1 text-xs font-medium text-zinc-500">
+			<h2 class="flex items-center gap-1.5 px-2 pb-1 text-xs font-medium text-muted">
 				<span class="truncate" title={account.email}>{account.email}</span>
 				{#if account.status.state === 'connecting' || account.status.state === 'syncing'}
-					<LoaderCircleIcon class="size-3 shrink-0 animate-spin" aria-label="Syncing" />
+					<Spinner class="size-3 shrink-0" label="Syncing" />
 				{:else if account.status.state === 'error'}
-					<span title={account.status.error} class="text-rose-600">
+					<span title={account.status.error} class="text-danger">
 						<CircleAlertIcon class="size-3.5" aria-label="Sync error: {account.status.error}" />
 					</span>
 				{/if}
 			</h2>
 			{#if account.status.state === 'error' && !account.folders.length}
-				<p class="px-2 text-xs text-rose-600">{account.status.error}</p>
+				<p class="px-2 text-xs text-danger">{account.status.error}</p>
 			{/if}
 			<ul class="grid gap-px">
 				{#each account.folders as folder (folder.id)}
@@ -43,10 +43,8 @@
 							href={mailHref(folder.id)}
 							class={[
 								'flex items-center gap-2 rounded-md py-1.5 pr-2 text-sm',
-								active
-									? 'bg-zinc-200/70 font-medium text-zinc-900'
-									: 'text-zinc-700 hover:bg-zinc-100',
-								dropTarget === folder.id && 'bg-indigo-100 ring-1 ring-indigo-300'
+								active ? 'bg-primary/15 font-medium text-link' : 'text-fg hover:bg-line/40',
+								dropTarget === folder.id && 'bg-primary/15 ring-1 ring-primary/40'
 							]}
 							ondragover={(e) => {
 								if (!canDrop(account.folders, folder.id)) return;
@@ -66,10 +64,10 @@
 							style:padding-left="{0.5 + folder.depth * 0.75}rem"
 							aria-current={active ? 'page' : undefined}
 						>
-							<FolderIcon specialUse={folder.specialUse} class="size-4 shrink-0 text-zinc-500" />
+							<FolderIcon specialUse={folder.specialUse} class="size-4 shrink-0 text-muted" />
 							<span class="truncate">{folder.name}</span>
 							{#if folder.unseen && !['\\Sent', '\\Trash', '\\All'].includes(folder.specialUse ?? '')}
-								<span class="ml-auto text-xs font-semibold text-zinc-900 tabular-nums">
+								<span class="ml-auto text-xs font-semibold text-link tabular-nums">
 									{folder.unseen}
 								</span>
 							{/if}
@@ -79,9 +77,9 @@
 			</ul>
 		</section>
 	{:else}
-		<p class="px-2 text-sm text-zinc-500">
+		<p class="px-2 text-sm text-muted">
 			No mail accounts yet. <a
-				class="font-medium text-zinc-900 underline"
+				class="font-medium text-link underline"
 				href={resolve('/(app)/settings')}
 			>
 				Add one

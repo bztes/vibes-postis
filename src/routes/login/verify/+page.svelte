@@ -11,7 +11,7 @@
 
 <div class="mb-8 text-center">
 	<h1 class="text-xl font-semibold">Two-factor authentication</h1>
-	<p class="mt-2 text-sm text-zinc-500">
+	<p class="mt-2 text-sm text-muted">
 		{#if recovery}
 			Enter one of your recovery codes. Each code works only once.
 		{:else}
@@ -20,7 +20,7 @@
 	</p>
 </div>
 
-<form {...verifyLogin} class="grid gap-4 rounded-xl border border-zinc-200 bg-white p-6 shadow-xs">
+<form {...verifyLogin} class="grid gap-4 rounded-xl border border-line bg-surface p-6 shadow-xs">
 	{#each verifyLogin.fields.allIssues() ?? [] as issue (issue.message)}
 		<Alert tone="error">{issue.message}</Alert>
 	{/each}
@@ -42,14 +42,10 @@
 </form>
 
 <div class="mt-4 flex items-center justify-between text-sm">
-	<button
-		type="button"
-		class="text-zinc-500 hover:text-zinc-900"
-		onclick={() => (recovery = !recovery)}
-	>
+	<button type="button" class="text-muted hover:text-fg" onclick={() => (recovery = !recovery)}>
 		{recovery ? 'Use authenticator app' : 'Use a recovery code'}
 	</button>
 	<form {...logout}>
-		<button type="submit" class="text-zinc-500 hover:text-zinc-900"> Cancel </button>
+		<button type="submit" class="text-muted hover:text-fg"> Cancel </button>
 	</form>
 </div>

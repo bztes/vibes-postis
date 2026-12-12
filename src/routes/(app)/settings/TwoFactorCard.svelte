@@ -75,7 +75,7 @@
 >
 	{#snippet actions()}
 		{#if status.totp}
-			<Badge tone="ok"><ShieldCheckIcon />On</Badge>
+			<Badge tone="success"><ShieldCheckIcon />On</Badge>
 		{:else}
 			<Badge>Off</Badge>
 		{/if}
@@ -83,11 +83,11 @@
 
 	{#if codes}
 		<div class="grid gap-4">
-			<p class="text-sm text-zinc-600">
+			<p class="text-sm text-muted">
 				Save these recovery codes somewhere safe (for example in your password manager). Each one
 				lets you sign in once if you lose your phone. <strong>They are shown only now.</strong>
 			</p>
-			<div class="flex items-start gap-2 rounded-lg bg-zinc-50 p-4">
+			<div class="flex items-start gap-2 rounded-lg bg-raised p-4">
 				<ul class="grid flex-1 grid-cols-2 gap-x-6 gap-y-1 font-mono text-sm">
 					{#each codes as code (code)}<li>{code}</li>{/each}
 				</ul>
@@ -99,7 +99,7 @@
 		</div>
 	{:else if status.totp}
 		<div class="flex flex-wrap items-center justify-between gap-3">
-			<p class="text-sm text-zinc-500">
+			<p class="text-sm text-muted">
 				{status.recoveryCodes} recovery codes left.
 			</p>
 			<div class="flex gap-2">
@@ -113,12 +113,12 @@
 		</div>
 	{:else if setup}
 		<div class="grid gap-5 sm:grid-cols-[10rem_1fr]">
-			<div class="rounded-lg bg-white p-2 ring-1 ring-zinc-200 [&_svg]:h-auto [&_svg]:w-full">
+			<div class="rounded-lg bg-surface p-2 ring-1 ring-line [&_svg]:h-auto [&_svg]:w-full">
 				<!-- server-generated svg from our own otpauth uri -->
 				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 				{@html setup.qr}
 			</div>
-			<div class="grid content-start gap-3 text-sm text-zinc-600">
+			<div class="grid content-start gap-3 text-sm text-muted">
 				<p>
 					Scan the QR code with an authenticator app (Aegis, 2FAS, Google Authenticator, 1Password,
 					Bitwarden, …). Can't scan it? Enter this key instead:

@@ -14,7 +14,7 @@
 		{#if me.role === 'admin'}
 			<Users meId={me.id} />
 		{:else}
-			<p class="text-sm text-zinc-500">Only admins can see this page.</p>
+			<p class="text-sm text-muted">Only admins can see this page.</p>
 		{/if}
 	</div>
 </div>

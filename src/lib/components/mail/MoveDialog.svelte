@@ -47,16 +47,16 @@
 				<li>
 					<button
 						type="button"
-						class="flex w-full items-center gap-2 rounded-md py-1.5 pr-2 text-left text-sm text-zinc-700 hover:bg-zinc-100 focus:bg-zinc-100 focus:outline-none"
+						class="flex w-full items-center gap-2 rounded-md py-1.5 pr-2 text-left text-sm text-fg hover:bg-raised focus:bg-raised focus:outline-none"
 						style:padding-left="{0.5 + (filter ? 0 : folder.depth * 0.75)}rem"
 						onclick={() => pick(folder.id)}
 					>
-						<FolderIcon specialUse={folder.specialUse} class="size-4 shrink-0 text-zinc-500" />
+						<FolderIcon specialUse={folder.specialUse} class="size-4 shrink-0 text-muted" />
 						<span class="truncate">{filter ? folder.path : folder.name}</span>
 					</button>
 				</li>
 			{:else}
-				<li class="px-2 py-1.5 text-sm text-zinc-500">No matching folder</li>
+				<li class="px-2 py-1.5 text-sm text-muted">No matching folder</li>
 			{/each}
 		</ul>
 	</form>

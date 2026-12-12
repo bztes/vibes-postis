@@ -3,7 +3,6 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import FolderInputIcon from '@lucide/svelte/icons/folder-input';
-	import LoaderCircleIcon from '@lucide/svelte/icons/loader-circle';
 	import MailIcon from '@lucide/svelte/icons/mail';
 	import MailOpenIcon from '@lucide/svelte/icons/mail-open';
 	import StarIcon from '@lucide/svelte/icons/star';
@@ -18,7 +17,7 @@
 		type MoveTarget
 	} from '#lib/remote/mail.remote.js';
 	import { composeHref, mailHref } from '#lib/paths.js';
-	import { Alert, Button } from '#lib/components/ui/index.js';
+	import { Alert, Button, EmptyState, Spinner } from '#lib/components/ui/index.js';
 	import MenuButton from '#lib/components/MenuButton.svelte';
 	import Conversation from './Conversation.svelte';
 	import MessageList from './MessageList.svelte';
@@ -255,17 +254,17 @@
 <div class="flex h-full">
 	<section
 		class={[
-			'flex w-full shrink-0 flex-col border-r border-zinc-200 lg:w-96',
+			'flex w-full shrink-0 flex-col border-r border-line lg:w-96',
 			messageId !== null && 'max-lg:hidden'
 		]}
 		aria-label="Messages"
 	>
-		<header class="grid shrink-0 gap-2 border-b border-zinc-100 px-5 pt-3 pb-2.5">
+		<header class="grid shrink-0 gap-2 border-b border-line px-5 pt-3 pb-2.5">
 			<div class="flex h-8 items-center gap-2">
 				<MenuButton />
 				<h1 class="truncate font-semibold">{data.folder.name}</h1>
-				<span class="truncate text-xs text-zinc-500 max-sm:hidden">{data.folder.accountEmail}</span>
-				<span class="ml-auto shrink-0 text-xs text-zinc-500 tabular-nums">
+				<span class="truncate text-xs text-muted max-sm:hidden">{data.folder.accountEmail}</span>
+				<span class="ml-auto shrink-0 text-xs text-muted tabular-nums">
 					{#if results}
 						{results.messages.length} found
 					{:else}
@@ -279,19 +278,19 @@
 		</header>
 		{#if checked.length}
 			<div
-				class="flex shrink-0 items-center gap-0.5 border-b border-zinc-100 bg-zinc-50 py-1 pr-2 pl-2.5"
+				class="flex shrink-0 items-center gap-0.5 border-b border-line bg-primary/10 py-1 pr-2 pl-2.5"
 				role="toolbar"
 				aria-label="Selected conversations"
 			>
 				<input
 					type="checkbox"
-					class="size-4 cursor-pointer rounded border-zinc-300 accent-indigo-600"
+					class="block"
 					aria-label="Select all"
 					checked={checked.length === list.length}
 					indeterminate={checked.length < list.length}
 					onchange={checkAll}
 				/>
-				<span class="mr-auto pl-2 text-sm text-zinc-700 tabular-nums">
+				<span class="mr-auto pl-2 text-sm text-fg tabular-nums">
 					{checked.length} selected
 				</span>
 				{#each moveActions(use) as a (a.to)}
@@ -321,7 +320,7 @@
 					aria-label={allFlagged ? 'Remove star' : 'Star'}
 					title="{allFlagged ? 'Remove star' : 'Star'} (s)"
 				>
-					<StarIcon class={allFlagged ? 'fill-current text-amber-500' : ''} />
+					<StarIcon class={allFlagged ? 'fill-current text-warning' : ''} />
 				</Button>
 				<Button
 					variant="ghost"
@@ -344,10 +343,10 @@
 			</div>
 		{/if}
 		{#if error}
-			<div class="border-b border-zinc-100 p-3"><Alert tone="error">{error}</Alert></div>
+			<div class="border-b border-line p-3"><Alert tone="error">{error}</Alert></div>
 		{/if}
 		{#if results?.failed.length}
-			<div class="border-b border-zinc-100 p-3">
+			<div class="border-b border-line p-3">
 				<Alert tone="error">
 					Some folders could not be searched: {results.failed.join('; ')}
 				</Alert>
@@ -370,13 +369,13 @@
 					oncheck={check}
 				/>
 			{:else if results}
-				<p class="p-8 text-center text-sm text-zinc-500">Nothing found</p>
+				<p class="p-8 text-center text-sm text-muted">Nothing found</p>
 			{:else if !data.folder.synced}
-				<p class="flex items-center justify-center gap-2 p-8 text-sm text-zinc-500">
-					<LoaderCircleIcon class="size-4 animate-spin" /> Syncing…
+				<p class="flex items-center justify-center gap-2 p-8 text-sm text-muted">
+					<Spinner class="size-4" /> Syncing…
 				</p>
 			{:else}
-				<p class="p-8 text-center text-sm text-zinc-500">No messages</p>
+				<p class="p-8 text-center text-sm text-muted">No messages</p>
 			{/if}
 		</div>
 	</section>
@@ -398,31 +397,28 @@
 						onseen={markSeen}
 					/>
 					{#snippet pending()}
-						<div class="flex items-center justify-center gap-2 p-12 text-sm text-zinc-500">
-							<LoaderCircleIcon class="size-4 animate-spin" /> Loading message…
+						<div class="flex items-center justify-center gap-2 p-12 text-sm text-muted">
+							<Spinner class="size-4" /> Loading message…
 						</div>
 					{/snippet}
 					{#snippet failed(e, retry)}
-						<div class="grid justify-items-center gap-3 p-12 text-center text-sm text-zinc-600">
+						<div class="grid justify-items-center gap-3 p-12 text-center text-sm text-muted">
 							<p>
 								{(e as { body?: { message?: string } }).body?.message ??
 									'Could not load this message.'}
 							</p>
-							<button class="font-medium text-zinc-900 underline" onclick={retry}>Try again</button>
+							<button class="font-medium text-link underline" onclick={retry}>Try again</button>
 						</div>
 					{/snippet}
 				</svelte:boundary>
 			{/key}
 		{:else}
-			<div class="grid h-full place-items-center text-center text-sm text-zinc-400">
-				<div>
-					<MailOpenIcon class="mx-auto mb-3 size-8" />
-					<p>Select a message</p>
-					<p class="mt-1 max-w-72 text-xs">
-						j / k next/previous · x or Ctrl/Shift-click select · e archive · # delete · v move to ·
-						s star · u unread · c write · r reply · a reply all · f forward · / search
-					</p>
-				</div>
+			<div class="grid h-full place-items-center">
+				<EmptyState
+					icon={MailOpenIcon}
+					title="Select a message"
+					description="j / k next/previous · x or Ctrl/Shift-click select · e archive · # delete · v move to · s star · u unread · c write · r reply · a reply all · f forward · / search"
+				/>
 			</div>
 		{/if}
 	</section>

@@ -19,14 +19,14 @@
 		<div>
 			<a
 				href={resolve('/(app)/settings')}
-				class="mb-2 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-900"
+				class="mb-2 inline-flex items-center gap-1 text-sm text-muted hover:text-fg"
 			>
 				<ArrowLeftIcon class="size-4" /> Settings
 			</a>
 			<h1 class="flex items-center gap-2 text-xl font-semibold">
 				<MenuButton /> Filters and vacation reply
 			</h1>
-			<p class="mt-1 text-sm text-zinc-500">
+			<p class="mt-1 text-sm text-muted">
 				{data.account.email} · These run on your mail server, so they work even when Postis is closed.
 			</p>
 		</div>

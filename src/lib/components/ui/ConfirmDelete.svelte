@@ -57,13 +57,13 @@
 		{#each Object.entries(hidden) as [name, value] (name)}
 			<input type="hidden" {name} {value} />
 		{/each}
-		<p class="text-sm text-zinc-600">{message}</p>
+		<p class="text-sm text-muted">{message}</p>
 		{#each form.fields.allIssues() ?? [] as issue (issue.message)}
 			<Alert tone="error">{issue.message}</Alert>
 		{/each}
 		<FormActions>
 			<Button type="button" variant="secondary" onclick={() => (open = false)}>Cancel</Button>
-			<Button type="submit" variant="danger" disabled={!!form.pending}>{confirmLabel}</Button>
+			<Button type="submit" variant="danger" loading={!!form.pending}>{confirmLabel}</Button>
 		</FormActions>
 	</form>
 </Dialog>

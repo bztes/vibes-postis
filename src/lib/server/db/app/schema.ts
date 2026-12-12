@@ -1,6 +1,7 @@
 // Important data: everything here is backed up and changes need a migration
 // (`pnpm db:generate`). Mail itself lives on the IMAP server and in the cache.
 import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { APPEARANCE_DEFAULTS, SCHEME_IDS, THEMES } from '../../../theme.js';
 
 const id = () =>
 	text('id')
@@ -20,6 +21,10 @@ export const user = sqliteTable('user', {
 	role: text('role', { enum: ['admin', 'user'] })
 		.notNull()
 		.default('user'),
+	/** light / dark / follow the system */
+	theme: text('theme', { enum: THEMES }).notNull().default(APPEARANCE_DEFAULTS.theme),
+	/** accent color scheme, see lib/theme.ts */
+	scheme: text('scheme', { enum: SCHEME_IDS }).notNull().default(APPEARANCE_DEFAULTS.scheme),
 	createdAt: createdAt()
 });
 export type User = typeof user.$inferSelect;

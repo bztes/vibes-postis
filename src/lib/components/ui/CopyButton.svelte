@@ -1,6 +1,7 @@
 <script lang="ts">
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import CheckIcon from '@lucide/svelte/icons/check';
+	import Button from './Button.svelte';
 
 	let { value, label = 'Copy' }: { value: string; label?: string } = $props();
 	let copied = $state(false);
@@ -12,16 +13,17 @@
 	}
 </script>
 
-<button
+<Button
 	type="button"
+	variant="ghost"
+	size="icon-xs"
 	onclick={copy}
-	class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
 	aria-label={label}
 	title={label}
 >
 	{#if copied}
-		<CheckIcon class="size-3.5 text-emerald-600" />
+		<CheckIcon class="text-success" />
 	{:else}
-		<CopyIcon class="size-3.5" />
+		<CopyIcon />
 	{/if}
-</button>
+</Button>

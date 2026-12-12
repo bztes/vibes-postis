@@ -22,10 +22,10 @@
 </script>
 
 <div class="grid gap-4">
-	<ul class="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
+	<ul class="divide-y divide-line rounded-lg border border-line">
 		<li class="px-3 py-2">
 			<p class="truncate text-sm font-medium">{account.email}</p>
-			<p class="truncate text-xs text-zinc-500">
+			<p class="truncate text-xs text-muted">
 				{account.name || 'No name'} · the account's own address, used by default
 			</p>
 		</li>
@@ -33,7 +33,7 @@
 			<li class="flex items-center gap-3 px-3 py-2">
 				<div class="min-w-0 flex-1">
 					<p class="truncate text-sm font-medium">{identity.email}</p>
-					<p class="truncate text-xs text-zinc-500">{identity.name || account.name || 'No name'}</p>
+					<p class="truncate text-xs text-muted">{identity.name || account.name || 'No name'}</p>
 				</div>
 				<Button
 					variant="ghost"

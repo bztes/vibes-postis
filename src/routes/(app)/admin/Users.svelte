@@ -26,10 +26,16 @@
 		Field,
 		FormActions,
 		Input,
+		Select,
 		button
 	} from '#lib/components/ui/index.js';
 
 	let { meId }: { meId: string } = $props();
+
+	const ROLES = [
+		{ value: 'user', label: 'user' },
+		{ value: 'admin', label: 'admin' }
+	] as const;
 
 	const users = $derived(await listUsers());
 	const invites = $derived(await listInvites());
@@ -69,7 +75,7 @@
 	{#snippet actions()}
 		<Button size="sm" onclick={() => (inviting = true)}><UserPlusIcon /> Invite</Button>
 	{/snippet}
-	<div class="border-b border-zinc-100 px-5 py-4">
+	<div class="border-b border-line px-5 py-4">
 		<Checkbox
 			label="Open sign-up"
 			description="Anyone who can reach this site may create a login. Invites work either way."
@@ -79,29 +85,28 @@
 		/>
 	</div>
 	{#if actionError}
-		<div class="border-b border-zinc-100 px-5 py-3"><Alert tone="error">{actionError}</Alert></div>
+		<div class="border-b border-line px-5 py-3"><Alert tone="error">{actionError}</Alert></div>
 	{/if}
-	<ul class="divide-y divide-zinc-100">
+	<ul class="divide-y divide-line">
 		{#each users as u (u.id)}
 			<li class="flex items-center gap-3 px-5 py-3">
 				<div class="min-w-0 flex-1">
 					<p class="truncate text-sm font-medium">{u.name || u.email}</p>
-					{#if u.name}<p class="truncate text-xs text-zinc-500">{u.email}</p>{/if}
+					{#if u.name}<p class="truncate text-xs text-muted">{u.email}</p>{/if}
 				</div>
-				{#if u.mfa}<Badge tone="ok">2FA</Badge>{/if}
+				{#if u.mfa}<Badge tone="success">2FA</Badge>{/if}
 				{#if u.id === meId}
-					<Badge tone="info">you · {u.role}</Badge>
+					<Badge tone="primary">you · {u.role}</Badge>
 				{:else}
-					<select
-						class="h-8 rounded-lg border border-zinc-200 bg-white px-2 text-sm"
+					<Select
+						size="sm"
+						class="w-auto"
+						options={ROLES}
 						aria-label="Role of {u.email}"
 						value={u.role}
-						onchange={(e) =>
+						onchange={(e: Event & { currentTarget: HTMLSelectElement }) =>
 							run(() => setRole({ id: u.id, role: e.currentTarget.value as 'admin' | 'user' }))}
-					>
-						<option value="user">user</option>
-						<option value="admin">admin</option>
-					</select>
+					/>
 					{#if u.mfa}
 						<ConfirmDelete
 							form={resetUserMfa.for(u.id)}
@@ -124,14 +129,14 @@
 		{#each invites as inv (inv.id)}
 			<li class="flex items-center gap-3 px-5 py-3">
 				<div class="min-w-0 flex-1">
-					<p class="truncate text-sm font-medium text-zinc-500">{inv.email}</p>
-					<p class="truncate text-xs text-zinc-400">
+					<p class="truncate text-sm font-medium text-muted">{inv.email}</p>
+					<p class="truncate text-xs text-muted">
 						{inv.expired
 							? 'Invite expired'
 							: `Invited · expires ${inv.expiresAt.toLocaleDateString()}`}
 					</p>
 				</div>
-				<Badge tone={inv.expired ? 'neutral' : 'warn'}>{inv.role}</Badge>
+				<Badge tone={inv.expired ? 'neutral' : 'warning'}>{inv.role}</Badge>
 				<Button
 					variant="ghost"
 					size="icon"
@@ -153,11 +158,11 @@
 >
 	{#if created}
 		<div class="grid gap-4">
-			<p class="text-sm text-zinc-600">
+			<p class="text-sm text-muted">
 				Send this link to <strong>{created.email}</strong>. It works once and expires in 7 days.
 				Postis shows it only now.
 			</p>
-			<div class="flex items-center gap-1 rounded-lg bg-zinc-50 py-1 pr-1 pl-3">
+			<div class="flex items-center gap-1 rounded-lg bg-raised py-1 pr-1 pl-3">
 				<code class="min-w-0 flex-1 truncate text-xs">{created.link}</code>
 				<CopyButton value={created.link} label="Copy link" />
 			</div>
@@ -181,13 +186,7 @@
 				<Input {...f.email.as('email')} autocomplete="off" required />
 			</Field>
 			<Field label="Role" issues={f.role.issues()}>
-				<select
-					{...f.role.as('select')}
-					class="h-9 rounded-lg border border-zinc-300 bg-white px-3 text-sm"
-				>
-					<option value="user">user</option>
-					<option value="admin">admin</option>
-				</select>
+				<Select {...f.role.as('select')} options={ROLES} />
 			</Field>
 			<FormActions>
 				<Button type="button" variant="secondary" onclick={closeInvite}>Cancel</Button>

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import LoaderCircleIcon from '@lucide/svelte/icons/loader-circle';
+	import { Spinner } from '#lib/components/ui/index.js';
 	import Composer from '#lib/components/mail/Composer.svelte';
 	import { composeStart } from '#lib/remote/compose.remote.js';
 
@@ -33,17 +33,15 @@
 	<svelte:boundary>
 		<Composer start={await composeStart(input)} mode={input.mode} />
 		{#snippet pending()}
-			<p class="flex h-full items-center justify-center gap-2 text-sm text-zinc-500">
-				<LoaderCircleIcon class="size-4 animate-spin" /> Loading…
+			<p class="flex h-full items-center justify-center gap-2 text-sm text-muted">
+				<Spinner class="size-4" /> Loading…
 			</p>
 		{/snippet}
 		{#snippet failed(e, retry)}
-			<div class="grid h-full place-items-center p-6 text-center text-sm text-zinc-600">
+			<div class="grid h-full place-items-center p-6 text-center text-sm text-muted">
 				<div>
 					<p>{(e as { body?: { message?: string } }).body?.message ?? 'Could not open this.'}</p>
-					<button class="mt-2 font-medium text-zinc-900 underline" onclick={retry}>
-						Try again
-					</button>
+					<button class="mt-2 font-medium text-link underline" onclick={retry}> Try again </button>
 				</div>
 			</div>
 		{/snippet}

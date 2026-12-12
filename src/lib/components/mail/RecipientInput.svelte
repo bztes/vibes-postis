@@ -98,21 +98,21 @@
 	}
 </script>
 
-<div class="relative flex items-start gap-2 border-b border-zinc-100 px-4 py-1.5 sm:px-6">
-	<label for="{listId}-input" class="w-12 shrink-0 py-1.5 text-sm text-zinc-500">{label}</label>
+<div class="relative flex items-start gap-2 border-b border-line px-4 py-1.5 sm:px-6">
+	<label for="{listId}-input" class="w-12 shrink-0 py-1.5 text-sm text-muted">{label}</label>
 	<div class="flex min-w-0 flex-1 flex-wrap items-center gap-1">
 		{#each value as a, i (a.address)}
 			<span
 				class={[
 					'inline-flex max-w-full items-center gap-1 rounded-md py-0.5 pr-0.5 pl-2 text-sm',
-					valid(a) ? 'bg-zinc-100 text-zinc-800' : 'bg-rose-50 text-rose-700 ring-1 ring-rose-200'
+					valid(a) ? 'bg-raised text-fg' : 'bg-danger/10 text-danger ring-1 ring-danger/30'
 				]}
 				title={valid(a) ? a.address : `${a.address} is not a valid address`}
 			>
 				<span class="truncate">{a.name || a.address}</span>
 				<button
 					type="button"
-					class="grid size-5 place-items-center rounded text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700"
+					class="grid size-5 place-items-center rounded text-muted hover:bg-line hover:text-fg"
 					aria-label="Remove {a.address}"
 					onclick={() => (value = value.filter((_, j) => j !== i))}
 				>
@@ -144,22 +144,22 @@
 		<ul
 			id="{listId}-list"
 			role="listbox"
-			class="absolute top-full right-4 left-16 z-20 mt-1 overflow-hidden rounded-lg border border-zinc-200 bg-white py-1 shadow-lg sm:left-20"
+			class="absolute top-full right-4 left-16 z-20 mt-1 overflow-hidden rounded-lg border border-line bg-surface py-1 shadow-lg sm:left-20"
 		>
 			{#each suggestions as s, i (s.address)}
 				<li
 					id="{listId}-{i}"
 					role="option"
 					aria-selected={i === active}
-					class={['cursor-pointer px-3 py-1.5 text-sm', i === active && 'bg-zinc-100']}
+					class={['cursor-pointer px-3 py-1.5 text-sm', i === active && 'bg-raised']}
 					onmousedown={(e) => {
 						e.preventDefault();
 						add([s]);
 						input?.focus();
 					}}
 				>
-					{#if s.name}<span class="text-zinc-900">{s.name}</span>{/if}
-					<span class="text-zinc-500">{s.address}</span>
+					{#if s.name}<span class="text-fg">{s.name}</span>{/if}
+					<span class="text-muted">{s.address}</span>
 				</li>
 			{/each}
 		</ul>

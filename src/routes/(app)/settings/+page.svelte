@@ -9,6 +9,7 @@
 	import { Alert, Badge, Button, Card, Dialog, FormActions } from '#lib/components/ui/index.js';
 	import MenuButton from '#lib/components/MenuButton.svelte';
 	import AddAccount from './AddAccount.svelte';
+	import AppearanceCard from './AppearanceCard.svelte';
 	import Identities from './Identities.svelte';
 	import PasskeysCard from './PasskeysCard.svelte';
 	import TwoFactorCard from './TwoFactorCard.svelte';
@@ -25,10 +26,10 @@
 	let removeError = $state('');
 
 	const tones = {
-		idle: 'ok',
-		syncing: 'info',
-		connecting: 'info',
-		error: 'bad',
+		idle: 'success',
+		syncing: 'primary',
+		connecting: 'primary',
+		error: 'danger',
 		stopped: 'neutral'
 	} as const;
 
@@ -54,23 +55,23 @@
 			{#snippet actions()}
 				<Button size="sm" onclick={() => (adding = true)}><PlusIcon /> Add account</Button>
 			{/snippet}
-			<ul class="divide-y divide-zinc-100">
+			<ul class="divide-y divide-line">
 				{#each accounts as account (account.id)}
 					{@const status = statusOf(account)}
 					<li class="flex items-center gap-4 px-5 py-3">
 						<div class="min-w-0 flex-1">
 							<p class="truncate text-sm font-medium">{account.email}</p>
-							<p class="truncate text-xs text-zinc-500">
+							<p class="truncate text-xs text-muted">
 								IMAP {account.imapHost}:{account.imapPort} · SMTP {account.smtpHost}:{account.smtpPort}
 								{#if account.username !== account.email}· user {account.username}{/if}
 							</p>
 							{#if account.identities.length}
-								<p class="truncate text-xs text-zinc-500">
+								<p class="truncate text-xs text-muted">
 									Also sends as {account.identities.map((i) => i.email).join(', ')}
 								</p>
 							{/if}
 							{#if status.state === 'error'}
-								<p class="mt-1 text-xs text-rose-600">{status.error}</p>
+								<p class="mt-1 text-xs text-danger">{status.error}</p>
 							{/if}
 						</div>
 						<Badge tone={tones[status.state]}>{status.state}</Badge>
@@ -103,10 +104,12 @@
 						</Button>
 					</li>
 				{:else}
-					<li class="px-5 py-6 text-center text-sm text-zinc-500">No accounts yet.</li>
+					<li class="px-5 py-6 text-center text-sm text-muted">No accounts yet.</li>
 				{/each}
 			</ul>
 		</Card>
+
+		<AppearanceCard />
 
 		<PasskeysCard />
 
@@ -136,7 +139,7 @@
 	description={removing?.email}
 >
 	<div class="grid gap-4">
-		<p class="text-sm text-zinc-600">
+		<p class="text-sm text-muted">
 			Postis forgets this account and its cached mail. The mail on the server is not touched.
 		</p>
 		{#if removeError}<Alert tone="error">{removeError}</Alert>{/if}

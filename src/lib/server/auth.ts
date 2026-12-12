@@ -11,7 +11,7 @@ import { hasTotp } from './totp';
 export const SESSION_COOKIE = 'session';
 const DAY = 24 * 60 * 60 * 1000;
 
-export type SessionUser = Pick<User, 'id' | 'email' | 'name' | 'role'>;
+export type SessionUser = Pick<User, 'id' | 'email' | 'name' | 'role' | 'theme' | 'scheme'>;
 
 export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
@@ -147,7 +147,14 @@ export async function validateSession(
 		.select({
 			expiresAt: session.expiresAt,
 			stage: session.stage,
-			user: { id: user.id, email: user.email, name: user.name, role: user.role }
+			user: {
+				id: user.id,
+				email: user.email,
+				name: user.name,
+				role: user.role,
+				theme: user.theme,
+				scheme: user.scheme
+			}
 		})
 		.from(session)
 		.innerJoin(user, eq(user.id, session.userId))
