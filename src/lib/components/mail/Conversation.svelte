@@ -12,6 +12,7 @@
 	import { Button } from '#lib/components/ui/index.js';
 	import MessageCard from './MessageCard.svelte';
 	import { moveActions } from './actions.js';
+	import { messageChanges } from './message-changes.svelte.js';
 
 	let {
 		id,
@@ -33,7 +34,7 @@
 		onseen: (ids: number[]) => void;
 	} = $props();
 
-	const messages = $derived(await thread(id));
+	const messages = $derived((await thread(id)).map((m) => messageChanges.message(m)));
 	const opened = $derived(messages.find((m) => m.id === id) ?? messages.at(-1));
 	const use = $derived(opened?.specialUse ?? null);
 	const subject = $derived(messages[0]?.subject || '(no subject)');

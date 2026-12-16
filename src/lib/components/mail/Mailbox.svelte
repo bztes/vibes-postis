@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { flushSync, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
@@ -32,6 +32,7 @@
 	import MoveDialog from './MoveDialog.svelte';
 	import SearchBox from './SearchBox.svelte';
 	import { isArchive, moveActions } from './actions.js';
+	import { messageChanges } from './message-changes.svelte.js';
 
 	let {
 		view,
@@ -52,7 +53,7 @@
 	const accountEmail = $derived(
 		data?.folder.accountEmail ?? (await sidebar()).find((a) => a.id === accountId)?.email
 	);
-	const list = $derived(results?.messages ?? data?.messages ?? []);
+	const list = $derived(messageChanges.conversations(results?.messages ?? data?.messages ?? []));
 	const use = $derived(data?.folder.specialUse ?? null);
 	const label = $derived(data?.folder.name ?? 'Search');
 	const isDrafts = $derived(use === '\\Drafts');
@@ -77,6 +78,13 @@
 	const anyUnseen = $derived(checked.some((m) => !m.seen));
 	/** where a shift-click range starts */
 	let anchor: number | null = null;
+
+	// new data from the server shows what it has done
+	$effect(() => {
+		void data;
+		void results;
+		untrack(() => messageChanges.confirm());
+	});
 
 	// a selection belongs to one folder or search
 	$effect.pre(() => {
@@ -151,17 +159,18 @@
 		if (to === 'archive' && isArchive(use)) return;
 		const ids = items.length ? items.flatMap((m) => m.ids) : messageId !== null ? [messageId] : [];
 		if (!ids.length) return;
-		if (messageId !== null && ids.includes(messageId)) {
-			let next: MessageItem | undefined;
-			if (index >= 0) {
-				const gone = new Set(ids);
-				const stays = (m: MessageItem) => !m.ids.some((id) => gone.has(id));
-				next = list.slice(index + 1).find(stays) ?? list.slice(0, index).findLast(stays);
-			}
-			open(next?.id, true);
+		const leaving = messageId !== null && ids.includes(messageId);
+		let next: MessageItem | undefined;
+		if (leaving && index >= 0) {
+			const gone = new Set(ids);
+			const stays = (m: MessageItem) => !m.ids.some((id) => gone.has(id));
+			next = list.slice(index + 1).find(stays) ?? list.slice(0, index).findLast(stays);
 		}
 		for (const m of items) checkedIds.delete(m.id);
-		void run(() => moveTo({ ids, to }));
+		void run(() => messageChanges.send(ids, { gone: true }, () => moveTo({ ids, to })));
+		// show the rows gone now: opening the next one waits for its thread to load
+		flushSync();
+		if (leaving) open(next?.id, true);
 	}
 
 	/** Opens the folder picker for these conversations (the open one if none is listed). */
@@ -173,7 +182,7 @@
 	/** Starring a conversation stars its newest message; unstarring clears them all. */
 	function flagItems(items: MessageItem[], flagged: boolean) {
 		const ids = items.flatMap((m) => (flagged ? [m.id] : m.ids));
-		void run(() => setFlags({ ids, flagged }));
+		void flag(ids, { flagged });
 	}
 
 	/** Stars them all, or if they all are, unstars them. */
@@ -184,19 +193,23 @@
 	/** Marking read covers every message; marking unread only the newest of each. */
 	function markItems(items: MessageItem[], seen: boolean) {
 		const ids = items.flatMap((m) => (seen ? m.ids : [m.id]));
-		void run(() => setFlags({ ids, seen }));
+		void flag(ids, { seen });
 	}
 
-	const flagMessage = (id: number, flagged: boolean) => run(() => setFlags({ ids: [id], flagged }));
+	/** Sets flags, showing them before the server is done. */
+	const flag = (ids: number[], change: { seen?: boolean; flagged?: boolean }) =>
+		run(() => messageChanges.send(ids, change, () => setFlags({ ids, ...change })));
+
+	const flagMessage = (id: number, flagged: boolean) => flag([id], { flagged });
 
 	function markUnread() {
 		if (messageId === null) return;
 		const ids = current ? [current.id] : [messageId];
 		open(undefined);
-		void run(() => setFlags({ ids, seen: false }));
+		void flag(ids, { seen: false });
 	}
 
-	const markSeen = (ids: number[]) => run(() => setFlags({ ids, seen: true }));
+	const markSeen = (ids: number[]) => flag(ids, { seen: true });
 
 	/** A row's context menu: for the whole selection if the row is part of it. */
 	function rowMenu(m: MessageItem): MenuEntry[] {
@@ -353,7 +366,10 @@
 				<MenuButton />
 				<h1 class="truncate font-semibold">{label}</h1>
 				<span class="truncate text-xs text-muted max-sm:hidden">{accountEmail}</span>
-				<span class="ml-auto shrink-0 text-xs text-muted tabular-nums">
+				<span class="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted tabular-nums">
+					{#if messageChanges.sending}
+						<Spinner class="size-3" label="Saving changes" />
+					{/if}
 					{#if results}
 						{results.messages.length} found
 					{:else if data}
