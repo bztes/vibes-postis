@@ -1,5 +1,13 @@
 # @bztes/vibes-postis
 
+## 0.3.1
+
+### Patch Changes
+
+- [`6b15c81`](https://github.com/bztes/vibes-postis/commit/6b15c81fdd9fd3a51de96b8caa15bfbae7a76c3a) Thanks [@bztes](https://github.com/bztes)! - PDFs and other viewable attachments open in a new tab instead of downloading
+
+- [`7f64f73`](https://github.com/bztes/vibes-postis/commit/7f64f73ee5369fd9c917cb3263c1a0271498a8ff) Thanks [@bztes](https://github.com/bztes)! - Sign-in, passkeys and "confirm it's you" now come from @bztes/vibes-pwdless
+
 ## 0.3.0
 
 ### Minor Changes
