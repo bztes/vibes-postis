@@ -1,5 +1,17 @@
 # @bztes/vibes-postis
 
+## 0.3.0
+
+### Minor Changes
+
+- [`a074a64`](https://github.com/bztes/vibes-postis/commit/a074a641d6820c8889985323f2f8bc52745c61d9) Thanks [@bztes](https://github.com/bztes)! - Moving, deleting, starring and marking mail show at once
+
+- [`4b8de08`](https://github.com/bztes/vibes-postis/commit/4b8de08e074be32ef5bdbab834de6499791ee41a) Thanks [@bztes](https://github.com/bztes)! - ORIGIN is required
+
+- [`4b8de08`](https://github.com/bztes/vibes-postis/commit/4b8de08e074be32ef5bdbab834de6499791ee41a) Thanks [@bztes](https://github.com/bztes)! - Sign in with passkeys or emailed sign-in links; passwords, TOTP and invites are gone
+
+- [`4b8de08`](https://github.com/bztes/vibes-postis/commit/4b8de08e074be32ef5bdbab834de6499791ee41a) Thanks [@bztes](https://github.com/bztes)! - Admins set a mail server for sign-in emails, with TLS or STARTTLS
+
 ## 0.2.0
 
 ### Minor Changes
