@@ -1,10 +1,8 @@
 /**
  * Passkeys (WebAuthn). A passkey is a whole login on its own: the device proves
- * possession and asks for a fingerprint, face or PIN (user verification), so it
- * stands in for both the password and the second factor.
+ * possession and asks for a fingerprint, face or PIN (user verification).
  */
-import { randomBytes } from 'node:crypto';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, count, eq, sql } from 'drizzle-orm';
 import {
 	generateAuthenticationOptions,
 	generateRegistrationOptions,
@@ -16,35 +14,39 @@ import {
 import { isoBase64URL, isoUint8Array } from '@simplewebauthn/server/helpers';
 import { getRequestEvent } from '$app/server';
 import { db } from './db/app';
-import { credential, type PasskeyData } from './db/app/schema';
+import { credential } from './db/app/schema';
+import { newToken } from './auth';
+import { appOrigin } from './origin';
+import { ExpiringMap, penalty } from './throttle';
 
 const RP_NAME = 'Postis';
 const CHALLENGE_COOKIE = 'passkey_challenge';
 const CHALLENGE_TTL = 5 * 60 * 1000;
 
-/** The site the passkeys belong to: this host (behind a proxy, set ORIGIN). */
-function relyingParty() {
-	const { url } = getRequestEvent();
-	return { rpID: url.hostname, origin: url.origin };
+/** The site the passkeys belong to: ORIGIN. */
+export function relyingParty() {
+	const origin = appOrigin();
+	return { rpID: new URL(origin).hostname, origin };
 }
 
 /** WebAuthn user handle: the user id, so a device keeps one passkey per user. */
-export const userHandle = (userId: string) =>
-	isoBase64URL.fromBuffer(isoUint8Array.fromUTF8String(userId));
+const userIdBytes = (userId: string) => isoUint8Array.fromUTF8String(userId);
+export const userHandle = (userId: string) => isoBase64URL.fromBuffer(userIdBytes(userId));
 
 // --- challenges ---------------------------------------------------------------
 // Kept on the server (single process), the browser only gets a random key to it.
 // Each challenge works once.
 
-type Pending = { challenge: string; userId: string | null; expires: number };
-const pending = new Map<string, Pending>();
+const pending = new ExpiringMap<{ challenge: string; userId: string | null }>(CHALLENGE_TTL);
 
 function saveChallenge(challenge: string, userId: string | null) {
-	const now = Date.now();
-	for (const [k, p] of pending) if (p.expires < now) pending.delete(k);
-	const key = randomBytes(16).toString('base64url');
-	pending.set(key, { challenge, userId, expires: now + CHALLENGE_TTL });
-	getRequestEvent().cookies.set(CHALLENGE_COOKIE, key, {
+	const { cookies } = getRequestEvent();
+	// a new ceremony replaces this browser's earlier one (e.g. the autofill request)
+	const old = cookies.get(CHALLENGE_COOKIE);
+	if (old) pending.delete(old);
+	const key = newToken();
+	pending.set(key, { challenge, userId });
+	cookies.set(CHALLENGE_COOKIE, key, {
 		path: '/',
 		httpOnly: true,
 		sameSite: 'strict',
@@ -56,10 +58,8 @@ function takeChallenge(userId: string | null) {
 	const { cookies } = getRequestEvent();
 	const key = cookies.get(CHALLENGE_COOKIE);
 	cookies.delete(CHALLENGE_COOKIE, { path: '/' });
-	const p = key ? pending.get(key) : undefined;
-	if (key) pending.delete(key);
-	if (!p || p.expires < Date.now() || p.userId !== userId) return null;
-	return p.challenge;
+	const p = key ? pending.take(key) : undefined;
+	return p && p.userId === userId ? p.challenge : null;
 }
 
 // --- managing ---------------------------------------------------------------
@@ -67,10 +67,11 @@ function takeChallenge(userId: string | null) {
 const passkeysOf = (userId: string) =>
 	and(eq(credential.userId, userId), eq(credential.type, 'passkey'));
 
-async function rowsOf(userId: string) {
-	const rows = await db.select().from(credential).where(passkeysOf(userId));
-	return rows.map((r) => ({ ...r, data: r.data as PasskeyData }));
-}
+const rowsOf = (userId: string) => db.select().from(credential).where(passkeysOf(userId));
+
+/** The user's passkeys as WebAuthn credential descriptors. */
+const descriptorsOf = async (userId: string) =>
+	(await rowsOf(userId)).map((r) => ({ id: r.key, transports: r.data.transports }));
 
 export async function listPasskeys(userId: string) {
 	const rows = await rowsOf(userId);
@@ -87,7 +88,7 @@ export async function listPasskeys(userId: string) {
 
 /** Credential ids the user can still sign in with (for the browser's passkey list). */
 export async function acceptedCredentialIds(userId: string) {
-	return (await rowsOf(userId)).map((r) => r.data.credentialId);
+	return (await rowsOf(userId)).map((r) => r.key);
 }
 
 export async function removePasskey(userId: string, id: string) {
@@ -95,34 +96,25 @@ export async function removePasskey(userId: string, id: string) {
 }
 
 export async function renamePasskey(userId: string, id: string, name: string) {
-	const [row] = await db
-		.select()
-		.from(credential)
-		.where(and(passkeysOf(userId), eq(credential.id, id)));
-	if (!row) return;
 	await db
 		.update(credential)
-		.set({ data: { ...(row.data as PasskeyData), name } })
-		.where(eq(credential.id, row.id));
+		.set({ data: sql`json_set(${credential.data}, '$.name', ${name})` })
+		.where(and(passkeysOf(userId), eq(credential.id, id)));
 }
 
 // --- registering ------------------------------------------------------------
 
 export async function registrationOptions(user: { id: string; email: string; name: string }) {
 	const { rpID } = relyingParty();
-	const existing = await rowsOf(user.id);
 	const options = await generateRegistrationOptions({
 		rpName: RP_NAME,
 		rpID,
-		userID: isoUint8Array.fromUTF8String(user.id),
+		userID: userIdBytes(user.id),
 		userName: user.email,
 		userDisplayName: user.name || user.email,
 		attestationType: 'none',
 		// the same device can't be added twice
-		excludeCredentials: existing.map((r) => ({
-			id: r.data.credentialId,
-			transports: r.data.transports
-		})),
+		excludeCredentials: await descriptorsOf(user.id),
 		authenticatorSelection: { residentKey: 'required', userVerification: 'required' }
 	});
 	saveChallenge(options.challenge, user.id);
@@ -151,8 +143,8 @@ export async function finishRegistration(
 	await db.insert(credential).values({
 		userId,
 		type: 'passkey',
+		key: cred.id,
 		data: {
-			credentialId: cred.id,
 			publicKey: isoBase64URL.fromBuffer(cred.publicKey),
 			counter: cred.counter,
 			transports: cred.transports,
@@ -165,32 +157,45 @@ export async function finishRegistration(
 
 // --- signing in -------------------------------------------------------------
 
-/** Options for "pick any passkey of this site": no user is known yet. */
-export async function authenticationOptions() {
+/**
+ * Options for signing in: "pick any passkey of this site", as no user is known
+ * yet. With a user (confirming it's them) only that user's passkeys.
+ */
+export async function authenticationOptions(userId: string | null = null) {
 	const { rpID } = relyingParty();
-	const options = await generateAuthenticationOptions({ rpID, userVerification: 'required' });
-	saveChallenge(options.challenge, null);
+	const options = await generateAuthenticationOptions({
+		rpID,
+		userVerification: 'required',
+		allowCredentials: userId ? await descriptorsOf(userId) : undefined
+	});
+	saveChallenge(options.challenge, userId);
 	return options;
 }
 
 /**
- * Checks a passkey sign-in. Returns the user id, `unknown` when the passkey
- * isn't (or no longer) registered here, or null when the check failed.
+ * Checks a passkey sign-in (or, with `userId`, that user confirming it's them).
+ * Returns the user id, `unknown` when the passkey isn't (or no longer)
+ * registered here, or null when the check failed. Failures wait out the penalty.
  */
-export async function finishAuthentication(response: AuthenticationResponseJSON) {
-	const challenge = takeChallenge(null);
+export async function finishAuthentication(
+	response: AuthenticationResponseJSON,
+	userId: string | null = null
+) {
+	const result = await checkAuthentication(response, userId);
+	if (result === null || result === 'unknown') await penalty();
+	return result;
+}
+
+async function checkAuthentication(response: AuthenticationResponseJSON, userId: string | null) {
+	const challenge = takeChallenge(userId);
 	if (!challenge) return null;
 	const [row] = await db
 		.select()
 		.from(credential)
-		.where(
-			and(
-				eq(credential.type, 'passkey'),
-				sql`json_extract(${credential.data}, '$.credentialId') = ${response.id}`
-			)
-		);
+		.where(and(eq(credential.type, 'passkey'), eq(credential.key, response.id)));
 	if (!row) return 'unknown' as const;
-	const data = row.data as PasskeyData;
+	if (userId && row.userId !== userId) return null;
+	const data = row.data;
 
 	const { rpID, origin } = relyingParty();
 	const result = await verifyAuthenticationResponse({
@@ -200,7 +205,7 @@ export async function finishAuthentication(response: AuthenticationResponseJSON)
 		expectedRPID: rpID,
 		requireUserVerification: true,
 		credential: {
-			id: data.credentialId,
+			id: response.id,
 			publicKey: isoBase64URL.toBuffer(data.publicKey),
 			counter: data.counter,
 			transports: data.transports
@@ -217,4 +222,21 @@ export async function finishAuthentication(response: AuthenticationResponseJSON)
 		})
 		.where(eq(credential.id, row.id));
 	return row.userId;
+}
+
+// --- admin ------------------------------------------------------------------
+
+/** For users who lost their devices: removes all their passkeys. */
+export async function removeAllPasskeys(userId: string) {
+	await db.delete(credential).where(passkeysOf(userId));
+}
+
+/** Number of passkeys per user. */
+export async function passkeyCounts() {
+	const rows = await db
+		.select({ userId: credential.userId, n: count() })
+		.from(credential)
+		.where(eq(credential.type, 'passkey'))
+		.groupBy(credential.userId);
+	return new Map(rows.map((r) => [r.userId, r.n]));
 }

@@ -15,7 +15,7 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm build
 
-# Dependencies for the target platform: native packages (@node-rs/argon2, libsql) ship per-platform binaries.
+# Dependencies for the target platform: native packages (libsql) ship per-platform binaries.
 # Only `dependencies`: adapter-node bundles everything else into the build output.
 FROM ${NODE_IMAGE} AS deps
 RUN npm install -g corepack && corepack enable

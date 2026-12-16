@@ -1,42 +1,32 @@
-// Admin only: users, invites and whether anyone may sign up.
+// Admin only: users and whether anyone may sign up.
 import * as v from 'valibot';
 import { error, invalid } from '@sveltejs/kit';
 import { asc, eq, inArray } from 'drizzle-orm';
-import { randomBytes } from 'node:crypto';
-import { command, form, getRequestEvent, query } from '$app/server';
+import { command, form, query } from '$app/server';
 import { db } from '#lib/server/db/app/index.js';
-import { invite, mailAccount, session, user } from '#lib/server/db/app/schema.js';
+import { mailAccount, user } from '#lib/server/db/app/schema.js';
 import { cache } from '#lib/server/db/cache/index.js';
 import { folder } from '#lib/server/db/cache/schema.js';
-import { requireAdmin, sha256 } from '#lib/server/auth.js';
+import { createUser, emailFree, requireAdmin } from '#lib/server/auth.js';
+import { sendLoginLink, setUserEmail, signOutEverywhere } from '#lib/server/login-link.js';
+import { passkeyCounts, removeAllPasskeys } from '#lib/server/passkey.js';
 import { getSetting, setSetting } from '#lib/server/settings.js';
-import { removeTotp, usersWithTotp } from '#lib/server/totp.js';
 import { closeOps } from '#lib/server/mail/ops.js';
 import { stopSync } from '#lib/server/mail/sync.js';
-import { email as emailSchema } from '#lib/schemas.js';
+import { email, name } from '#lib/schemas.js';
 
-const INVITE_TTL = 7 * 24 * 60 * 60 * 1000;
 const role = v.picklist(['admin', 'user']);
 
 export const listUsers = query(async () => {
 	requireAdmin();
-	const [rows, withTotp] = await Promise.all([
+	const [rows, passkeys] = await Promise.all([
 		db
 			.select({ id: user.id, email: user.email, name: user.name, role: user.role })
 			.from(user)
 			.orderBy(asc(user.createdAt)),
-		usersWithTotp()
+		passkeyCounts()
 	]);
-	return rows.map((r) => ({ ...r, mfa: withTotp.has(r.id) }));
-});
-
-export const listInvites = query(async () => {
-	requireAdmin();
-	const rows = await db
-		.select({ id: invite.id, email: invite.email, role: invite.role, expiresAt: invite.expiresAt })
-		.from(invite)
-		.orderBy(asc(invite.createdAt));
-	return rows.map((r) => ({ ...r, expired: r.expiresAt.getTime() < Date.now() }));
+	return rows.map((r) => ({ ...r, passkeys: passkeys.get(r.id) ?? 0 }));
 });
 
 export const getSignupOpen = query(async () => {
@@ -50,34 +40,37 @@ export const setSignupOpen = command(v.boolean(), async (open) => {
 	void getSignupOpen().refresh();
 });
 
-/** Creates an invite link for one email address. Replaces an earlier invite for it. */
-export const createInvite = form(v.object({ email: emailSchema, role }), async (data, issue) => {
-	const me = requireAdmin();
-	const [existing] = await db.select({ id: user.id }).from(user).where(eq(user.email, data.email));
-	if (existing) invalid(issue.email('This email already has a login'));
-
-	const token = randomBytes(32).toString('base64url');
-	await db.transaction(async (tx) => {
-		await tx.delete(invite).where(eq(invite.email, data.email));
-		await tx.insert(invite).values({
-			id: sha256(token),
-			email: data.email,
-			role: data.role,
-			invitedBy: me.id,
-			expiresAt: new Date(Date.now() + INVITE_TTL)
-		});
-	});
-
-	void listInvites().refresh();
-	const link = new URL(`/login?invite=${token}`, getRequestEvent().url.origin).href;
-	// the raw token is only shown here, once
-	return { email: data.email, link };
+/** Adds a login and sends it a sign-in link; afterwards they add a passkey. */
+export const addUser = form(v.object({ email, name, role }), async (data, issue) => {
+	requireAdmin();
+	if (!(await emailFree(data.email))) invalid(issue.email('This email already has a login'));
+	await createUser(data);
+	void listUsers().refresh();
+	const { via } = await sendLoginLink(data.email, '/settings');
+	return { email: data.email, via };
 });
 
-export const revokeInvite = command(v.string(), async (id) => {
-	requireAdmin();
-	await db.delete(invite).where(eq(invite.id, id));
-	void listInvites().refresh();
+/** Where a user's sign-in links go. Signs them out everywhere and tells the old address. */
+export const setEmail = form(v.object({ id: v.string(), email }), async ({ id, email }, issue) => {
+	const me = requireAdmin();
+	if (id === me.id) invalid('Change your own email under Settings');
+	const [old] = await db
+		.select({ id: user.id, email: user.email, name: user.name })
+		.from(user)
+		.where(eq(user.id, id));
+	if (!old) invalid('No such user');
+	if (old.email === email) return;
+	if (!(await emailFree(email, id))) invalid(issue.email('This email already has a login'));
+	await setUserEmail(old, email);
+	void listUsers().refresh();
+});
+
+/** For users who lost their devices: removes all their passkeys and signs them out. */
+export const resetPasskeys = form(v.object({ id: v.string() }), async ({ id }) => {
+	const me = requireAdmin();
+	if (id === me.id) invalid('Remove your own passkeys under Settings');
+	await Promise.all([removeAllPasskeys(id), signOutEverywhere(id)]);
+	void listUsers().refresh();
 });
 
 export const setRole = command(v.object({ id: v.string(), role }), async ({ id, role }) => {
@@ -101,17 +94,8 @@ export const deleteUser = form(v.object({ id: v.string() }), async ({ id }) => {
 		stopSync(accountId);
 		closeOps(accountId);
 	}
-	// sessions, mail accounts and sent invites go with the user (cascade)
+	// sessions, sign-in links, passkeys and mail accounts go with the user (cascade)
 	await db.delete(user).where(eq(user.id, id));
 	if (accountIds.length) await cache.delete(folder).where(inArray(folder.accountId, accountIds));
-	void listUsers().refresh();
-});
-
-/** For locked out users: removes their authenticator app and recovery codes and signs them out. */
-export const resetUserMfa = form(v.object({ id: v.string() }), async ({ id }) => {
-	const me = requireAdmin();
-	if (id === me.id) invalid('Turn off your own two-factor auth in the settings');
-	await removeTotp(id);
-	await db.delete(session).where(eq(session.userId, id));
 	void listUsers().refresh();
 });

@@ -107,7 +107,10 @@ function transport(account: MailAccount) {
 	});
 }
 
-function smtpError(e: unknown) {
+/** A readable message for a nodemailer error. */
+export function smtpError(e: unknown): string {
+	// connection errors to several addresses come as an AggregateError without a message
+	if (e instanceof AggregateError && !e.message && e.errors.length) return smtpError(e.errors[0]);
 	const err = e as { code?: string; responseCode?: number; response?: string; message?: string };
 	if (err.code === 'EAUTH') return 'The mail server rejected the login for sending';
 	if (err.code === 'ECONNECTION' || err.code === 'ETIMEDOUT' || err.code === 'ESOCKET')

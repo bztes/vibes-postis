@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { browserSupportsWebAuthn, sendSignal, startRegistration } from '@simplewebauthn/browser';
+	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import FingerprintIcon from '@lucide/svelte/icons/fingerprint';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -23,6 +24,7 @@
 		FormActions,
 		Input
 	} from '#lib/components/ui/index.js';
+	import ConfirmIdentity from './ConfirmIdentity.svelte';
 
 	const passkeys = $derived(await getPasskeys());
 
@@ -41,16 +43,17 @@
 		| null
 	>(null);
 	let name = $state('');
-	let password = $state('');
 	let busy = $state(false);
 	let dialogError = $state('');
+	/** adding or removing needs a recent sign-in: `ask` while confirming it's you, `done` right after */
+	let confirm = $state<'ask' | 'done' | null>(null);
 
 	const titles = { add: 'Add a passkey', rename: 'Rename passkey', remove: 'Remove passkey' };
 
 	function open(next: NonNullable<typeof dialog>) {
 		dialog = next;
 		dialogError = '';
-		password = '';
+		confirm = null;
 		name =
 			next.kind === 'add' ? guessDeviceName() : next.kind === 'rename' ? next.passkey.name : '';
 	}
@@ -63,7 +66,8 @@
 			dialog = null;
 		} catch (e) {
 			const message = passkeyError(e);
-			if (message) dialogError = message;
+			if (message === 'confirm-required') confirm = 'ask';
+			else if (message) dialogError = message;
 		} finally {
 			busy = false;
 		}
@@ -71,7 +75,7 @@
 
 	const add = () =>
 		run(async () => {
-			const optionsJSON = await startPasskeyRegistration({ _password: password });
+			const optionsJSON = await startPasskeyRegistration();
 			const response = await startRegistration({ optionsJSON });
 			await finishPasskeyRegistration({ name, response });
 		});
@@ -95,7 +99,7 @@
 
 <Card
 	title="Passkeys"
-	description="Sign in with your fingerprint, face or device PIN instead of a password. A passkey also skips the two-factor code."
+	description="Sign in with your fingerprint, face or device PIN instead of an email link."
 	flush
 >
 	{#snippet actions()}
@@ -147,14 +151,18 @@
 
 <Dialog
 	bind:open={() => !!dialog, (o) => !o && (dialog = null)}
-	title={dialog ? titles[dialog.kind] : ''}
-	description={dialog?.kind === 'add'
-		? 'Your browser or password manager asks where to save it.'
-		: dialog?.kind === 'remove'
-			? dialog.passkey.name
-			: undefined}
+	title={confirm === 'ask' ? 'Confirm it’s you' : dialog ? titles[dialog.kind] : ''}
+	description={confirm === 'ask'
+		? undefined
+		: dialog?.kind === 'add'
+			? 'Your browser or password manager asks where to save it.'
+			: dialog?.kind === 'remove'
+				? dialog.passkey.name
+				: undefined}
 >
-	{#if dialog}
+	{#if confirm === 'ask'}
+		<ConfirmIdentity onconfirmed={() => (confirm = 'done')} oncancel={() => (dialog = null)} />
+	{:else if dialog}
 		{@const current = dialog}
 		<form
 			class="grid gap-4"
@@ -165,18 +173,20 @@
 				else void remove(current.passkey);
 			}}
 		>
+			{#if confirm === 'done'}
+				<p class="flex items-center gap-2 text-sm text-success">
+					<CircleCheckIcon class="size-4" /> Confirmed. Now {current.kind === 'remove'
+						? 'remove'
+						: 'add'} the passkey.
+				</p>
+			{/if}
 			{#if current.kind === 'remove'}
 				<p class="text-sm text-muted">
-					You can no longer sign in with this passkey. Your password still works.
+					You can no longer sign in with this passkey. Sign-in links still work.
 				</p>
 			{:else}
 				<Field label="Name" hint="To tell your passkeys apart.">
 					<Input bind:value={name} maxlength={60} required />
-				</Field>
-			{/if}
-			{#if current.kind === 'add'}
-				<Field label="Your password">
-					<Input type="password" bind:value={password} autocomplete="current-password" required />
 				</Field>
 			{/if}
 			{#if dialogError}<Alert tone="error">{dialogError}</Alert>{/if}

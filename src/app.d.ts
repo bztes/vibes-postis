@@ -1,13 +1,13 @@
 // See https://svelte.dev/docs/kit/types#app.d.ts
-import type { SessionUser, validateSession } from '#lib/server/auth.js';
+import type { CurrentSession, SessionUser } from '#lib/server/auth.js';
 
 declare global {
 	namespace App {
 		interface Locals {
-			/** any session, including logins that are not finished yet */
-			session: Awaited<ReturnType<typeof validateSession>>;
-			/** only set for fully logged in sessions */
+			/** the signed-in user, if any */
 			user: SessionUser | null;
+			/** the session cookie's session, if valid */
+			session: CurrentSession | null;
 		}
 	}
 }

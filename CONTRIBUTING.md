@@ -5,8 +5,8 @@
 ```sh
 corepack enable
 pnpm install
-cp .env.example .env     # set APP_SECRET: openssl rand -hex 32
-pnpm dev                 # http://localhost:5173, data in ./data, cache in ./cache
+cp .env.example .env     # set APP_SECRET: openssl rand -hex 32, remove ORIGIN for pnpm dev
+pnpm dev                 # http://localhost:5173, data in ./data, cache in ./cache; sign-in links in the log
 ```
 
 ```sh

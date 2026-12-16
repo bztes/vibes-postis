@@ -1,125 +1,108 @@
 import * as v from 'valibot';
-import { invalid, redirect } from '@sveltejs/kit';
+import { error, invalid, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
-import { form, query } from '$app/server';
+import { command, form, query } from '$app/server';
 import { db } from '#lib/server/db/app/index.js';
-import { invite, user } from '#lib/server/db/app/schema.js';
+import { user } from '#lib/server/db/app/schema.js';
 import {
-	checkLogin,
+	createUser,
+	currentSessionId,
 	destroySession,
-	recordMfaFailure,
-	requireStage,
+	emailFree,
+	isRecentlyVerified,
+	markVerified,
 	requireUser,
+	requireUserOr401,
 	safeNext,
-	sha256,
-	startLogin,
-	upgradeSession
+	signupMode as currentSignupMode,
+	startLogin
 } from '#lib/server/auth.js';
-import { hashPassword } from '#lib/server/password.js';
-import { getSetting } from '#lib/server/settings.js';
-import { verifySecondFactor } from '#lib/server/totp.js';
-import { email as emailSchema, password } from '#lib/schemas.js';
+import { checkConfirmCode, mailConfirmCode } from '#lib/server/confirm-code.js';
+import { redeemLoginLink, sendLoginLink, setUserEmail } from '#lib/server/login-link.js';
+import { email, name } from '#lib/schemas.js';
 
 export const getMe = query(() => requireUser());
 
-/**
- * What the login page offers: `setup` until the first user exists (who becomes
- * admin), `open` when an admin allows sign-ups, otherwise `closed`.
- */
-export const signupMode = query(async () => {
-	const [row] = await db.select({ id: user.id }).from(user).limit(1);
-	if (!row) return 'setup' as const;
-	return (await getSetting('signupOpen')) ? ('open' as const) : ('closed' as const);
+/** What the login page offers: `setup`, `open` or `closed` (see `signupMode` in server/auth). */
+export const signupMode = query(currentSignupMode);
+
+const tooMany = (wait: number) => `Too many sign-in links. Try again in ${wait} min.`;
+
+/** Sends a sign-in link to an email address. */
+export const requestLoginLink = form(
+	v.object({ email, to: v.optional(v.string()) }),
+	async (data) => {
+		const { wait, via } = await sendLoginLink(data.email, safeNext(data.to));
+		if (wait > 0) invalid(tooMany(wait));
+		return { via };
+	}
+);
+
+/** Second step of a sign-in link: the button on /login/link (mail scanners only GET it). */
+export const useLoginLink = form(v.object({ token: v.string() }), async ({ token }) => {
+	const found = await redeemLoginLink(token);
+	if (!found) invalid('This link is used up or expired. Ask for a new one.');
+	await startLogin(found.userId);
+	redirect(303, safeNext(found.next));
 });
 
-/** The invite behind a sign-up link, or null when it is unknown or expired. */
-export const getInvite = query(v.string(), async (token) => {
-	const [row] = await db
-		.select({ email: invite.email, expiresAt: invite.expiresAt })
-		.from(invite)
-		.where(eq(invite.id, sha256(token)));
-	if (!row || row.expiresAt.getTime() < Date.now()) return null;
-	return { email: row.email };
-});
-
 /**
- * Creates a login. The very first one is the admin; later ones need open
- * sign-up or an invite (which sets the email and role).
+ * Creates a login. The first one (the admin) is signed in right away, to add a passkey. Later
+ * ones (open sign-up) get a sign-in link, so the address has to be theirs; an address that
+ * already has a login gets one too, so nobody can probe for logins.
  */
 export const signup = form(
-	v.object({
-		email: emailSchema,
-		name: v.optional(v.pipe(v.string(), v.trim()), ''),
-		_password: password,
-		invite: v.optional(v.string(), '')
-	}),
-	async (data, issue) => {
-		const passwordHash = await hashPassword(data._password);
-		const signupOpen = await getSetting('signupOpen');
-		const result = await db.transaction(async (tx) => {
-			let email = data.email;
-			let role: 'admin' | 'user' = 'user';
-			let inviteId: string | null = null;
-			if (data.invite) {
-				const [inv] = await tx
-					.select()
-					.from(invite)
-					.where(eq(invite.id, sha256(data.invite)));
-				if (!inv || inv.expiresAt.getTime() < Date.now()) return { error: 'invite' } as const;
-				inviteId = inv.id;
-				email = inv.email;
-				role = inv.role;
-			} else {
-				const [first] = await tx.select({ id: user.id }).from(user).limit(1);
-				if (!first) role = 'admin';
-				else if (!signupOpen) return { error: 'closed' } as const;
-			}
-			const [taken] = await tx.select({ id: user.id }).from(user).where(eq(user.email, email));
-			if (taken) return { error: 'taken' } as const;
-			if (inviteId) await tx.delete(invite).where(eq(invite.id, inviteId));
-			const [row] = await tx
-				.insert(user)
-				.values({ email, name: data.name, role, passwordHash })
-				.returning({ id: user.id });
-			return { id: row.id, email, role };
-		});
-		if (result.error === 'invite') invalid('This invite link is no longer valid.');
-		if (result.error === 'closed') invalid('Sign-up is closed. Ask an admin for an invite.');
-		if (result.error === 'taken') invalid(issue.email('This email already has a login'));
-
-		console.log(`Created ${result.role} ${result.email}`);
-		redirect(303, await startLogin(result.id));
-	}
-);
-
-export const login = form(
-	v.object({
-		email: v.pipe(v.string(), v.trim(), v.toLowerCase(), v.nonEmpty('Enter your email')),
-		_password: v.pipe(v.string(), v.nonEmpty('Enter your password')),
-		to: v.optional(v.string())
-	}),
-	async (data) => {
-		const found = await checkLogin(data.email, data._password);
-		if (!found) invalid('Wrong email or password');
-		redirect(303, await startLogin(found.id, safeNext(data.to)));
-	}
-);
-
-/** Second login step: TOTP code or recovery code. */
-export const verifyLogin = form(
-	v.object({ _code: v.string(), to: v.optional(v.string()) }),
-	async (data) => {
-		const pending = requireStage('mfa');
-		if (!(await verifySecondFactor(pending.id, data._code))) {
-			if (!(await recordMfaFailure())) redirect(303, '/login');
-			invalid('Wrong code');
+	v.object({ name, email, to: v.optional(v.string()) }),
+	async ({ name, email, to }) => {
+		const mode = await currentSignupMode();
+		if (mode === 'closed') invalid('Sign-up is closed. Ask an admin to add you.');
+		if (mode === 'setup') {
+			const created = await createUser({ email, name });
+			console.log(`Created admin ${email}`);
+			await startLogin(created.id);
+			redirect(303, '/settings');
 		}
-		await upgradeSession();
-		redirect(303, safeNext(data.to));
+		if (await emailFree(email)) await createUser({ email, name });
+		const { wait, via } = await sendLoginLink(email, safeNext(to));
+		if (wait > 0) invalid(tooMany(wait));
+		return { via };
 	}
 );
 
 export const logout = form(async () => {
 	await destroySession();
 	redirect(303, '/login');
+});
+
+/** "Confirm it's you" by email: sends a 6-digit code. */
+export const sendConfirmCode = command(async () => {
+	const { wait, via } = await mailConfirmCode(requireUserOr401());
+	if (wait > 0) error(429, `Too many codes. Try again in ${wait} min.`);
+	return { via };
+});
+
+export const confirmWithCode = command(v.string(), async (code) => {
+	requireUserOr401();
+	if (!(await checkConfirmCode(code))) error(400, 'Wrong or expired code');
+	await markVerified();
+});
+
+/**
+ * Your name and email. A new email needs a recent sign-in or confirmation (code to the old
+ * address or a passkey), so a stolen session can't redirect the sign-in links.
+ */
+export const updateAccount = form(v.object({ name, email }), async (data, issue) => {
+	const me = requireUser();
+	const emailChanged = data.email !== me.email;
+	if (emailChanged) {
+		if (!(await emailFree(data.email, me.id))) invalid(issue.email('Another login has this email'));
+		if (!isRecentlyVerified()) return { confirm: true };
+	}
+	if (data.name !== me.name)
+		await db.update(user).set({ name: data.name }).where(eq(user.id, me.id));
+	if (emailChanged) await setUserEmail({ ...me }, data.email, currentSessionId() ?? '');
+	// getMe returns the user the hook loaded before this change
+	Object.assign(me, data);
+	await getMe().refresh();
+	return { saved: true, emailChanged };
 });

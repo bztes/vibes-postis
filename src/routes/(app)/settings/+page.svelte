@@ -8,11 +8,11 @@
 	import { sidebar } from '#lib/remote/mail.remote.js';
 	import { Alert, Badge, Button, Card, Dialog, FormActions } from '#lib/components/ui/index.js';
 	import MenuButton from '#lib/components/MenuButton.svelte';
+	import AccountCard from './AccountCard.svelte';
 	import AddAccount from './AddAccount.svelte';
 	import AppearanceCard from './AppearanceCard.svelte';
 	import Identities from './Identities.svelte';
 	import PasskeysCard from './PasskeysCard.svelte';
-	import TwoFactorCard from './TwoFactorCard.svelte';
 
 	const accounts = $derived(await listAccounts());
 	// sync status changes all the time: take it from the live sidebar stream
@@ -109,11 +109,11 @@
 			</ul>
 		</Card>
 
-		<AppearanceCard />
+		<AccountCard />
 
 		<PasskeysCard />
 
-		<TwoFactorCard />
+		<AppearanceCard />
 	</div>
 </div>
 

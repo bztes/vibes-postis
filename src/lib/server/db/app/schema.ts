@@ -15,9 +15,9 @@ const createdAt = () =>
 /** People who log into Postis. Not mail logins. */
 export const user = sqliteTable('user', {
 	id: id(),
+	/** You sign in with it; sign-in links and confirmation codes go here. */
 	email: text('email').notNull().unique(),
 	name: text('name').notNull().default(''),
-	passwordHash: text('password_hash').notNull(),
 	role: text('role', { enum: ['admin', 'user'] })
 		.notNull()
 		.default('user'),
@@ -38,22 +38,29 @@ export const session = sqliteTable(
 			.notNull()
 			.references(() => user.id, { onDelete: 'cascade' }),
 		expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
-		/** 'mfa' = password ok, second factor still missing */
-		stage: text('stage', { enum: ['full', 'mfa'] })
-			.notNull()
-			.default('full'),
-		/** wrong second-factor codes entered in this (pending) session */
-		mfaFailures: integer('mfa_failures').notNull().default(0)
+		/** Last sign-in or "confirm it's you" (null for sessions from older versions). */
+		verifiedAt: integer('verified_at', { mode: 'timestamp_ms' })
 	},
 	(t) => [index('session_user_idx').on(t.userId)]
 );
 
-export type TotpData = { secret: string; lastStep: number };
-/** sha256 of a one-time recovery code */
-export type RecoveryData = { hash: string };
-/** A WebAuthn credential; ids and key are base64url. */
+/** A sign-in link that was sent out; the id is the SHA-256 of its token. Works once. */
+export const loginToken = sqliteTable(
+	'login_token',
+	{
+		id: text('id').primaryKey(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		/** Where to go after signing in. */
+		next: text('next').notNull().default('/'),
+		expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull()
+	},
+	(t) => [index('login_token_user_idx').on(t.userId)]
+);
+
+/** A WebAuthn credential (its id is the row's `key`); the public key is base64url. */
 export type PasskeyData = {
-	credentialId: string;
 	publicKey: string;
 	/** signature counter, 0 for most synced passkeys */
 	counter: number;
@@ -63,7 +70,7 @@ export type PasskeyData = {
 	name: string;
 };
 
-/** Login credentials besides the password (TOTP, recovery codes, passkeys). */
+/** Login credentials (passkeys). */
 export const credential = sqliteTable(
 	'credential',
 	{
@@ -71,13 +78,17 @@ export const credential = sqliteTable(
 		userId: text('user_id')
 			.notNull()
 			.references(() => user.id, { onDelete: 'cascade' }),
-		/** totp_pending = setup started but not confirmed with a code yet */
-		type: text('type', { enum: ['totp', 'totp_pending', 'recovery', 'passkey'] }).notNull(),
-		data: text('data', { mode: 'json' }).$type<TotpData | RecoveryData | PasskeyData>().notNull(),
+		type: text('type', { enum: ['passkey'] }).notNull(),
+		/** What a sign-in looks the credential up by, unique per type (passkey: the WebAuthn credential id). */
+		key: text('key').notNull(),
+		data: text('data', { mode: 'json' }).$type<PasskeyData>().notNull(),
 		createdAt: createdAt(),
 		lastUsedAt: integer('last_used_at', { mode: 'timestamp_ms' })
 	},
-	(t) => [index('credential_user_type_idx').on(t.userId, t.type)]
+	(t) => [
+		index('credential_user_type_idx').on(t.userId, t.type),
+		uniqueIndex('credential_type_key_unique').on(t.type, t.key)
+	]
 );
 
 /** An IMAP/SMTP account a user reads mail from. */
@@ -133,19 +144,4 @@ export type MailIdentity = typeof mailIdentity.$inferSelect;
 export const setting = sqliteTable('setting', {
 	key: text('key').primaryKey(),
 	value: text('value', { mode: 'json' }).notNull()
-});
-
-/** A one-time sign-up link an admin sent to someone. Works while sign-up is closed. */
-export const invite = sqliteTable('invite', {
-	/** sha256 of the invite token; the raw token only lives in the link */
-	id: text('id').primaryKey(),
-	email: text('email').notNull().unique(),
-	role: text('role', { enum: ['admin', 'user'] })
-		.notNull()
-		.default('user'),
-	invitedBy: text('invited_by')
-		.notNull()
-		.references(() => user.id, { onDelete: 'cascade' }),
-	expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
-	createdAt: createdAt()
 });

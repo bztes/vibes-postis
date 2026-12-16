@@ -25,7 +25,7 @@ jobs:
       - run: pnpm lint
 
       # Server-side unit tests only: the browser project needs playwright browsers.
-      # totp.ts imports the db, which loads the env schema; APP_SECRET is required there.
+      # Specs that import the db load the env schema; APP_SECRET is required there.
       - run: pnpm vitest --run --project server
         env:
           APP_SECRET: ci-only-test-secret-not-used-in-production

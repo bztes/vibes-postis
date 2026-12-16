@@ -1,16 +1,15 @@
 <script lang="ts">
-	import MailIcon from '@lucide/svelte/icons/mail';
-	import ShieldOffIcon from '@lucide/svelte/icons/shield-off';
+	import FingerprintIcon from '@lucide/svelte/icons/fingerprint';
+	import MailCheckIcon from '@lucide/svelte/icons/mail-check';
+	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import UserPlusIcon from '@lucide/svelte/icons/user-plus';
-	import XIcon from '@lucide/svelte/icons/x';
 	import {
-		createInvite,
+		addUser,
 		deleteUser,
 		getSignupOpen,
-		listInvites,
 		listUsers,
-		resetUserMfa,
-		revokeInvite,
+		resetPasskeys,
+		setEmail,
 		setRole,
 		setSignupOpen
 	} from '#lib/remote/users.remote.js';
@@ -21,13 +20,11 @@
 		Card,
 		Checkbox,
 		ConfirmDelete,
-		CopyButton,
 		Dialog,
 		Field,
 		FormActions,
 		Input,
-		Select,
-		button
+		Select
 	} from '#lib/components/ui/index.js';
 
 	let { meId }: { meId: string } = $props();
@@ -38,23 +35,17 @@
 	] as const;
 
 	const users = $derived(await listUsers());
-	const invites = $derived(await listInvites());
 	const signupOpen = $derived(await getSignupOpen());
 
-	let inviting = $state(false);
-	let created = $state<{ email: string; link: string } | null>(null);
+	let adding = $state(false);
+	/** `via` null: too many links for this address just now, none was sent */
+	let added = $state<{ email: string; via: 'email' | 'log' | null } | null>(null);
 	let actionError = $state('');
 
-	const f = createInvite.fields;
+	/** the user whose email is being changed */
+	let editing = $state<{ id: string; email: string } | null>(null);
 
-	const mailto = (inv: { email: string; link: string }) =>
-		`mailto:${inv.email}?` +
-		new URLSearchParams({
-			subject: 'Your invite to Postis',
-			body: `You are invited to Postis. Create your login here:\n\n${inv.link}\n\nThe link works once and expires in 7 days.`
-		})
-			.toString()
-			.replaceAll('+', '%20');
+	const f = addUser.fields;
 
 	async function run(action: () => Promise<unknown>) {
 		actionError = '';
@@ -65,20 +56,25 @@
 		}
 	}
 
-	function closeInvite() {
-		inviting = false;
-		created = null;
+	function closeAdd() {
+		adding = false;
+		added = null;
+	}
+
+	function editEmail(u: { id: string; email: string }) {
+		editing = u;
+		setEmail.fields.set({ id: u.id, email: u.email });
 	}
 </script>
 
 <Card title="Users" description="People who can sign in to this Postis." flush>
 	{#snippet actions()}
-		<Button size="sm" onclick={() => (inviting = true)}><UserPlusIcon /> Invite</Button>
+		<Button size="sm" onclick={() => (adding = true)}><UserPlusIcon /> Add user</Button>
 	{/snippet}
 	<div class="border-b border-line px-5 py-4">
 		<Checkbox
 			label="Open sign-up"
-			description="Anyone who can reach this site may create a login. Invites work either way."
+			description="Anyone who can reach this site may create a login. They get a sign-in link by email."
 			checked={signupOpen}
 			onchange={(e: Event & { currentTarget: HTMLInputElement }) =>
 				run(() => setSignupOpen(e.currentTarget.checked))}
@@ -94,7 +90,9 @@
 					<p class="truncate text-sm font-medium">{u.name || u.email}</p>
 					{#if u.name}<p class="truncate text-xs text-muted">{u.email}</p>{/if}
 				</div>
-				{#if u.mfa}<Badge tone="success">2FA</Badge>{/if}
+				{#if u.passkeys}
+					<Badge tone="success">{u.passkeys} {u.passkeys === 1 ? 'passkey' : 'passkeys'}</Badge>
+				{/if}
 				{#if u.id === meId}
 					<Badge tone="primary">you · {u.role}</Badge>
 				{:else}
@@ -107,14 +105,23 @@
 						onchange={(e: Event & { currentTarget: HTMLSelectElement }) =>
 							run(() => setRole({ id: u.id, role: e.currentTarget.value as 'admin' | 'user' }))}
 					/>
-					{#if u.mfa}
+					<Button
+						variant="ghost"
+						size="icon"
+						aria-label="Change the email of {u.email}"
+						title="Change email"
+						onclick={() => editEmail(u)}
+					>
+						<PencilIcon />
+					</Button>
+					{#if u.passkeys}
 						<ConfirmDelete
-							form={resetUserMfa.for(u.id)}
+							form={resetPasskeys.for(u.id)}
 							id={u.id}
-							icon={ShieldOffIcon}
-							title="Turn off two-factor auth for {u.email}"
-							message="Their authenticator app and recovery codes stop working and they are signed out."
-							confirmLabel="Turn off"
+							icon={FingerprintIcon}
+							title="Remove the passkeys of {u.email}"
+							message="For lost devices: their passkeys stop working and they are signed out. They sign in with an email link again."
+							confirmLabel="Remove passkeys"
 						/>
 					{/if}
 					<ConfirmDelete
@@ -126,72 +133,83 @@
 				{/if}
 			</li>
 		{/each}
-		{#each invites as inv (inv.id)}
-			<li class="flex items-center gap-3 px-5 py-3">
-				<div class="min-w-0 flex-1">
-					<p class="truncate text-sm font-medium text-muted">{inv.email}</p>
-					<p class="truncate text-xs text-muted">
-						{inv.expired
-							? 'Invite expired'
-							: `Invited · expires ${inv.expiresAt.toLocaleDateString()}`}
-					</p>
-				</div>
-				<Badge tone={inv.expired ? 'neutral' : 'warning'}>{inv.role}</Badge>
-				<Button
-					variant="ghost"
-					size="icon"
-					aria-label="Revoke invite for {inv.email}"
-					title="Revoke invite"
-					onclick={() => run(() => revokeInvite(inv.id))}
-				>
-					<XIcon />
-				</Button>
-			</li>
-		{/each}
 	</ul>
 </Card>
 
 <Dialog
-	bind:open={() => inviting, (open) => !open && closeInvite()}
-	title="Invite someone"
-	description="They get a link to create their login, even while sign-up is closed."
+	bind:open={() => adding, (open) => !open && closeAdd()}
+	title="Add a user"
+	description="They get a sign-in link by email and add a passkey afterwards."
 >
-	{#if created}
+	{#if added}
 		<div class="grid gap-4">
-			<p class="text-sm text-muted">
-				Send this link to <strong>{created.email}</strong>. It works once and expires in 7 days.
-				Postis shows it only now.
+			<p class="flex items-start gap-2 text-sm text-muted">
+				<MailCheckIcon class="mt-0.5 size-4 shrink-0 text-success" />
+				<span>
+					{#if added.via === 'email'}
+						A sign-in link went to <strong>{added.email}</strong>. When it expires, they ask for a
+						new one on the sign-in page.
+					{:else if added.via === 'log'}
+						Postis can’t send email yet (no mail server below), so the sign-in link for
+						<strong>{added.email}</strong> is in the server log.
+					{:else}
+						<strong>{added.email}</strong> can now ask for a sign-in link on the sign-in page.
+					{/if}
+				</span>
 			</p>
-			<div class="flex items-center gap-1 rounded-lg bg-raised py-1 pr-1 pl-3">
-				<code class="min-w-0 flex-1 truncate text-xs">{created.link}</code>
-				<CopyButton value={created.link} label="Copy link" />
-			</div>
 			<FormActions>
-				<Button variant="secondary" onclick={closeInvite}>Done</Button>
-				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- mailto: link -->
-				<a href={mailto(created)} class={button()}><MailIcon /> Send by email</a>
+				<Button variant="secondary" onclick={closeAdd}>Done</Button>
 			</FormActions>
 		</div>
 	{:else}
 		<form
-			{...createInvite.enhance(async (form) => {
-				if (await form.submit()) created = createInvite.result ?? null;
+			{...addUser.enhance(async ({ submit }) => {
+				if (await submit()) added = addUser.result ?? null;
 			})}
 			class="grid gap-4"
 		>
 			{#each f.allIssues()?.filter((i) => !i.path.length) ?? [] as issue (issue.message)}
 				<Alert tone="error">{issue.message}</Alert>
 			{/each}
-			<Field label="Email address" issues={f.email.issues()}>
+			<Field label="Email address" hint="Sign-in links go here." issues={f.email.issues()}>
 				<Input {...f.email.as('email')} autocomplete="off" required />
+			</Field>
+			<Field label="Name" issues={f.name.issues()}>
+				<Input {...f.name.as('text')} autocomplete="off" />
 			</Field>
 			<Field label="Role" issues={f.role.issues()}>
 				<Select {...f.role.as('select')} options={ROLES} />
 			</Field>
 			<FormActions>
-				<Button type="button" variant="secondary" onclick={closeInvite}>Cancel</Button>
-				<Button type="submit" disabled={!!createInvite.pending}>Create invite link</Button>
+				<Button type="button" variant="secondary" onclick={closeAdd}>Cancel</Button>
+				<Button type="submit" disabled={!!addUser.pending}>Add user</Button>
 			</FormActions>
 		</form>
 	{/if}
+</Dialog>
+
+<Dialog
+	bind:open={() => !!editing, (open) => !open && (editing = null)}
+	title="Change email"
+	description="Their sign-in links go to the new address. They are signed out everywhere and the old address is told."
+>
+	{@const ef = setEmail.fields}
+	<form
+		{...setEmail.enhance(async ({ submit }) => {
+			if (await submit()) editing = null;
+		})}
+		class="grid gap-4"
+	>
+		<input {...ef.id.as('hidden', editing?.id ?? '')} />
+		<Field label="Email address" issues={ef.email.issues()}>
+			<Input {...ef.email.as('email')} autocomplete="off" required />
+		</Field>
+		{#each ef.allIssues()?.filter((i) => !i.path.length) ?? [] as issue (issue.message)}
+			<Alert tone="error">{issue.message}</Alert>
+		{/each}
+		<FormActions>
+			<Button type="button" variant="secondary" onclick={() => (editing = null)}>Cancel</Button>
+			<Button type="submit" disabled={!!setEmail.pending}>Save</Button>
+		</FormActions>
+	</form>
 </Dialog>

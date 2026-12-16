@@ -12,21 +12,29 @@ export const view = v.union([
 ]);
 export type View = v.InferOutput<typeof view>;
 
-export const email = v.pipe(text(), v.toLowerCase(), v.email('Enter a valid email address'));
-
-export const password = v.pipe(v.string(), v.minLength(10, 'At least 10 characters'));
-
-const host = v.union([
-	v.literal(''),
-	v.pipe(
-		text(),
-		v.toLowerCase(),
-		v.regex(/^[a-z0-9.-]+$/, 'Enter a host name like mail.example.com')
-	)
-]);
-const port = v.optional(
-	v.pipe(v.number('Enter a port'), v.integer(), v.minValue(1), v.maxValue(65535))
+export const email = v.pipe(
+	text(),
+	v.toLowerCase(),
+	v.rfcEmail('Enter a valid email address'),
+	v.maxLength(254, 'Too long')
 );
+
+/** A Postis user's name; may be empty. */
+export const name = v.optional(v.pipe(text(), v.maxLength(64, 'At most 64 characters')), '');
+
+export const hostName = v.pipe(
+	text(),
+	v.toLowerCase(),
+	v.regex(/^[a-z0-9.-]+$/, 'Enter a host name like mail.example.com')
+);
+export const portNumber = v.pipe(
+	v.number('Enter a port'),
+	v.integer(),
+	v.minValue(1),
+	v.maxValue(65535)
+);
+const host = v.union([v.literal(''), hostName]);
+const port = v.optional(portNumber);
 
 export const addAccountSchema = v.object({
 	email,

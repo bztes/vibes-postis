@@ -1,152 +1,102 @@
+/**
+ * Logins and sessions. No passwords: users sign in with a passkey or an emailed sign-in link
+ * (`passkey.ts`, `login-link.ts`). Sessions: a random cookie value, stored as its SHA-256 so a
+ * leaked database doesn't leak sessions. The first user becomes admin.
+ */
 import { createHash, randomBytes } from 'node:crypto';
-import { error, invalid, redirect } from '@sveltejs/kit';
-import { and, eq, lt, ne, sql } from 'drizzle-orm';
+import { error, redirect } from '@sveltejs/kit';
+import { and, count, eq, lt, ne } from 'drizzle-orm';
 import { getRequestEvent } from '$app/server';
 import { db } from './db/app';
 import { session, user, type User } from './db/app/schema';
-import { hashPassword, verifyPassword } from './password';
-import { Throttle, penalty } from './throttle';
-import { hasTotp } from './totp';
+import { getSetting } from './settings';
 
 export const SESSION_COOKIE = 'session';
-const DAY = 24 * 60 * 60 * 1000;
+const SESSION_TTL = 30 * 24 * 60 * 60 * 1000;
+/** Security changes (passkeys, email) need a sign-in or confirmation this recent. */
+const VERIFIED_MS = 10 * 60_000;
 
 export type SessionUser = Pick<User, 'id' | 'email' | 'name' | 'role' | 'theme' | 'scheme'>;
+/** The signed-in session: its stored id (the cookie's hash) and when the user last proved it's them. */
+export type CurrentSession = { id: string; verifiedAt: Date | null };
 
-export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
+export const newToken = () => randomBytes(32).toString('base64url');
 
 /** Only paths of this app, so `?to=` can't send anyone elsewhere. */
 export const safeNext = (to: string | null | undefined) =>
 	to && to.startsWith('/') && !to.startsWith('//') && !to.startsWith('/\\') ? to : '/';
 
-/** Re-authentication, e.g. before turning off two-factor auth. */
-export async function checkUserPassword(userId: string, password: string) {
-	const [found] = await db
-		.select({ passwordHash: user.passwordHash })
-		.from(user)
-		.where(eq(user.id, userId));
-	return !!found && (await verifyPassword(found.passwordHash, password));
+/** `path`, carrying `next` along as `?to=` unless that is just the start page. */
+export const withNext = (path: string, next: string) =>
+	next === '/' ? path : `${path}?to=${encodeURIComponent(next)}`;
+
+export async function userCount() {
+	const [row] = await db.select({ n: count() }).from(user);
+	return row.n;
 }
 
-// --- password guessing ------------------------------------------------------
-
-/** 5 wrong passwords in a row block a login name for 5 minutes. */
-const passwordThrottle = new Throttle(5, 5 * 60_000);
-// compared against when the user does not exist, so both cases take the same time
-let dummyHash: Promise<string> | undefined;
-
 /**
- * The user for these credentials, or null. Blocks a login name after too many
- * wrong passwords. Use inside forms.
+ * Who may create a login: anyone in `setup` (no user yet; the first becomes admin) and `open`
+ * (an admin allows sign-ups), nobody in `closed`.
  */
-export async function checkLogin(email: string, password: string) {
-	const wait = Math.ceil(passwordThrottle.blockedMs(email) / 60_000);
-	if (wait > 0) invalid(`Too many wrong passwords. Try again in ${wait} min.`);
+export async function signupMode() {
+	if ((await userCount()) === 0) return 'setup' as const;
+	return (await getSetting('signupOpen')) ? ('open' as const) : ('closed' as const);
+}
 
-	const [found] = await db.select().from(user).where(eq(user.email, email));
-	dummyHash ??= hashPassword(randomBytes(16).toString('hex'));
-	const ok = await verifyPassword(found?.passwordHash ?? (await dummyHash), password);
-	if (found && ok) {
-		passwordThrottle.succeed(email);
-		return found;
-	}
-	await passwordThrottle.fail(email);
-	return null;
+/** True when no other user has this address. */
+export async function emailFree(address: string, exceptUserId = '') {
+	const [taken] = await db
+		.select({ id: user.id })
+		.from(user)
+		.where(and(eq(user.email, address), ne(user.id, exceptUserId)));
+	return !taken;
+}
+
+/** Adds a user. The first one is always an admin. */
+export async function createUser(input: { email: string; name: string; role?: 'admin' | 'user' }) {
+	const first = (await userCount()) === 0;
+	const [row] = await db
+		.insert(user)
+		.values({ ...input, role: first ? 'admin' : (input.role ?? 'user') })
+		.returning();
+	return row;
 }
 
 // --- sessions ---------------------------------------------------------------
 
-/**
- * A login runs through stages; only `full` sessions are logged in. Every other
- * stage is limited to its own page and expires quickly.
- */
-const STAGES = {
-	full: { ttl: 30 * DAY, route: null },
-	/** password ok, second factor missing */
-	mfa: { ttl: 5 * 60 * 1000, route: '/login/verify' }
-} as const;
-type SessionStage = keyof typeof STAGES;
-
-export const stageRoute = (stage: SessionStage | undefined) => (stage ? STAGES[stage].route : null);
-export const STAGE_PATHS: string[] = Object.values(STAGES).flatMap((s) => s.route ?? []);
-
-/** wrong second-factor codes before the password has to be entered again */
-const MFA_MAX_ATTEMPTS = 5;
-
-function setCookie(token: string, stage: SessionStage, expiresAt: Date) {
+function setCookie(token: string, expiresAt: Date) {
 	getRequestEvent().cookies.set(SESSION_COOKIE, token, {
 		path: '/',
 		httpOnly: true,
 		sameSite: 'lax',
-		// pending logins only live as long as the browser session
-		expires: stage === 'full' ? expiresAt : undefined
+		expires: expiresAt
 	});
 }
 
-const currentSessionId = () => {
-	const token = getRequestEvent().cookies.get(SESSION_COOKIE);
-	return token ? sha256(token) : null;
-};
+export const currentSessionId = () => getRequestEvent().locals.session?.id ?? null;
 
-async function createSession(userId: string, stage: SessionStage) {
-	await db.delete(session).where(lt(session.expiresAt, new Date()));
-	const token = randomBytes(32).toString('base64url');
-	const expiresAt = new Date(Date.now() + STAGES[stage].ttl);
-	await db.insert(session).values({ id: sha256(token), userId, expiresAt, stage });
-	setCookie(token, stage, expiresAt);
-}
-
-/**
- * Every login method ends here once the user is identified: either a full
- * session, or a pending one when a second factor is still needed. A passkey
- * already proves both factors (`strong`). Returns where to go next.
- */
-export async function startLogin(userId: string, next = '/', strong = false) {
-	const stage: SessionStage = !strong && (await hasTotp(userId)) ? 'mfa' : 'full';
-	await createSession(userId, stage);
-	const route = STAGES[stage].route;
-	if (!route) return next;
-	return next === '/' ? route : `${route}?to=${encodeURIComponent(next)}`;
-}
-
-/** Turns the pending session into a full one (with a new token). */
-export async function upgradeSession() {
-	const oldId = currentSessionId();
-	if (!oldId) return;
-	const token = randomBytes(32).toString('base64url');
-	const expiresAt = new Date(Date.now() + STAGES.full.ttl);
+/** Every login method (sign-in link, passkey) ends here once the user is identified. */
+export async function startLogin(userId: string) {
+	const token = newToken();
+	const expiresAt = new Date(Date.now() + SESSION_TTL);
 	await db
-		.update(session)
-		.set({ id: sha256(token), stage: 'full', expiresAt, mfaFailures: 0 })
-		.where(eq(session.id, oldId));
-	setCookie(token, 'full', expiresAt);
+		.insert(session)
+		.values({ id: hashToken(token), userId, expiresAt, verifiedAt: new Date() });
+	setCookie(token, expiresAt);
 }
 
-/** Counts a wrong second-factor code. Ends the pending login once the limit is reached. */
-export async function recordMfaFailure() {
-	await penalty();
-	const id = currentSessionId();
-	if (!id) return false;
-	const [row] = await db
-		.update(session)
-		.set({ mfaFailures: sql`${session.mfaFailures} + 1` })
-		.where(eq(session.id, id))
-		.returning({ n: session.mfaFailures });
-	if (row && row.n < MFA_MAX_ATTEMPTS) return true;
-	await destroySession();
-	return false;
-}
-
-/** Resolve the session cookie. Extends full sessions that are past half their life. */
+/** Resolve the session cookie. Extends sessions that are past half their life. */
 export async function validateSession(
 	token: string | undefined
-): Promise<{ user: SessionUser; stage: SessionStage } | null> {
+): Promise<{ session: CurrentSession; user: SessionUser } | null> {
 	if (!token) return null;
-	const id = sha256(token);
+	const id = hashToken(token);
 	const [row] = await db
 		.select({
 			expiresAt: session.expiresAt,
-			stage: session.stage,
+			verifiedAt: session.verifiedAt,
 			user: {
 				id: user.id,
 				email: user.email,
@@ -166,12 +116,16 @@ export async function validateSession(
 		return null;
 	}
 	// sliding expiration (the cookie too, or it still ends after the first ttl)
-	if (row.stage === 'full' && row.expiresAt.getTime() - Date.now() < STAGES.full.ttl / 2) {
-		const expiresAt = new Date(Date.now() + STAGES.full.ttl);
+	if (row.expiresAt.getTime() - Date.now() < SESSION_TTL / 2) {
+		const expiresAt = new Date(Date.now() + SESSION_TTL);
 		await db.update(session).set({ expiresAt }).where(eq(session.id, id));
-		setCookie(token, 'full', expiresAt);
+		setCookie(token, expiresAt);
 	}
-	return { user: row.user, stage: row.stage };
+	return { session: { id, verifiedAt: row.verifiedAt }, user: row.user };
+}
+
+export async function deleteExpiredSessions() {
+	await db.delete(session).where(lt(session.expiresAt, new Date()));
 }
 
 export async function destroySession() {
@@ -180,18 +134,31 @@ export async function destroySession() {
 	getRequestEvent().cookies.delete(SESSION_COOKIE, { path: '/' });
 }
 
-/** Logs the user out on every device except this one (after a password change …). */
-export async function endOtherSessions(userId: string) {
-	await db
-		.delete(session)
-		.where(and(eq(session.userId, userId), ne(session.id, currentSessionId() ?? '')));
+/** Logs the user out on every device, except the session `keepId`. */
+export async function endSessions(userId: string, keepId = '') {
+	await db.delete(session).where(and(eq(session.userId, userId), ne(session.id, keepId)));
 }
 
-/** The user of a pending login in the given stage; otherwise back to the login page. */
-export function requireStage(stage: Exclude<SessionStage, 'full'>): SessionUser {
+/** True when the user signed in or confirmed it's them within the last few minutes. */
+export function isRecentlyVerified() {
+	const verifiedAt = getRequestEvent().locals.session?.verifiedAt;
+	return !!verifiedAt && Date.now() - verifiedAt.getTime() < VERIFIED_MS;
+}
+
+/** For security changes: 403 `confirm-required` until the user confirms it's them. */
+export function requireRecentlyVerified() {
+	if (!isRecentlyVerified()) error(403, 'confirm-required');
+}
+
+/** After "confirm it's you" (passkey or emailed code). */
+export async function markVerified() {
 	const current = getRequestEvent().locals.session;
-	if (current?.stage !== stage) redirect(303, '/login');
-	return current.user;
+	if (!current) return;
+	current.verifiedAt = new Date();
+	await db
+		.update(session)
+		.set({ verifiedAt: current.verifiedAt })
+		.where(eq(session.id, current.id));
 }
 
 /** For queries/forms: redirect to /login when not logged in. */
