@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Channel } from '@bztes/vibes-pwdless/client';
 	import FingerprintIcon from '@lucide/svelte/icons/fingerprint';
 	import MailCheckIcon from '@lucide/svelte/icons/mail-check';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
@@ -38,8 +39,8 @@
 	const signupOpen = $derived(await getSignupOpen());
 
 	let adding = $state(false);
-	/** `via` null: too many links for this address just now, none was sent */
-	let added = $state<{ email: string; via: 'email' | 'log' | null } | null>(null);
+	/** `channel` null: too many links for this address just now, none was sent */
+	let added = $state<{ email: string; channel: Channel | null } | null>(null);
 	let actionError = $state('');
 
 	/** the user whose email is being changed */
@@ -146,10 +147,10 @@
 			<p class="flex items-start gap-2 text-sm text-muted">
 				<MailCheckIcon class="mt-0.5 size-4 shrink-0 text-success" />
 				<span>
-					{#if added.via === 'email'}
+					{#if added.channel === 'email'}
 						A sign-in link went to <strong>{added.email}</strong>. When it expires, they ask for a
 						new one on the sign-in page.
-					{:else if added.via === 'log'}
+					{:else if added.channel === 'log'}
 						Postis can’t send email yet (no mail server below), so the sign-in link for
 						<strong>{added.email}</strong> is in the server log.
 					{:else}

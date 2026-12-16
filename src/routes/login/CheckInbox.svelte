@@ -1,9 +1,10 @@
 <!-- After a sign-in link went out: where to find it. -->
 <script lang="ts">
+	import type { Channel } from '@bztes/vibes-pwdless/client';
 	import MailCheckIcon from '@lucide/svelte/icons/mail-check';
 	import { Button } from '#lib/components/ui/index.js';
 
-	let { via, onback }: { via: 'email' | 'log'; onback: () => void } = $props();
+	let { via, onback }: { via: Channel; onback: () => void } = $props();
 </script>
 
 <div

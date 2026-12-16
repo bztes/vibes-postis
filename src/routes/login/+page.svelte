@@ -1,17 +1,15 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import {
-		browserSupportsWebAuthn,
-		browserSupportsWebAuthnAutofill,
-		sendSignal,
-		startAuthentication
-	} from '@simplewebauthn/browser';
+	import { PasskeyLogin, type Channel } from '@bztes/vibes-pwdless/client';
 	import FingerprintIcon from '@lucide/svelte/icons/fingerprint';
 	import MailIcon from '@lucide/svelte/icons/mail';
 	import { page } from '$app/state';
-	import { requestLoginLink, signup, signupMode } from '#lib/remote/auth.remote.js';
-	import { finishPasskeyLogin, startPasskeyLogin } from '#lib/remote/passkey.remote.js';
-	import { passkeyError } from '#lib/passkey.js';
+	import {
+		finishPasskeyLogin,
+		requestLoginLink,
+		signup,
+		signupMode,
+		startPasskeyLogin
+	} from '#lib/remote/auth.remote.js';
 	import { Alert, Button, Field, Input } from '#lib/components/ui/index.js';
 	import CheckInbox from './CheckInbox.svelte';
 
@@ -21,55 +19,15 @@
 	// with open sign-up people pick; the first setup always signs up
 	let chosen = $state<'login' | 'signup'>('login');
 	const signingUp = $derived(mode === 'setup' || (mode === 'open' && chosen === 'signup'));
-	/** How the last link went out; shows the "check your inbox" note. */
-	let sent = $state<'email' | 'log' | null>(null);
+	/** Where the last link went; shows the "check your inbox" note. */
+	let sent = $state<Channel | null>(null);
 
-	// --- passkeys ---
-	let passkeysSupported = $state(false);
-	let passkeyBusy = $state(false);
-	let passkeyMessage = $state('');
+	const passkey = new PasskeyLogin({ startPasskeyLogin, finishPasskeyLogin }, { to: () => to });
 
-	/**
-	 * Signs in with a passkey. `autofill` waits quietly for one to be picked in the
-	 * email field's suggestions; the button opens the browser's passkey dialog.
-	 */
-	async function passkeyLogin(autofill = false) {
-		passkeyMessage = '';
-		if (!autofill) passkeyBusy = true;
-		let credentialID: string | undefined;
-		try {
-			const optionsJSON = await startPasskeyLogin();
-			const response = await startAuthentication({ optionsJSON, useBrowserAutofill: autofill });
-			credentialID = response.id;
-			passkeyBusy = true;
-			const { location } = await finishPasskeyLogin({ response, to: to || undefined });
-			window.location.assign(location);
-		} catch (e) {
-			// an autofill request is cancelled whenever the button starts another one
-			const message = passkeyError(e);
-			if (message === 'unknown-passkey' && credentialID) {
-				// removed here, but still saved on the device: let the device forget it
-				void sendSignal({
-					signalName: 'unknownCredential',
-					rpID: window.location.hostname,
-					credentialID
-				}).catch(() => {});
-				passkeyMessage = 'This passkey was removed from your login. Use a sign-in link.';
-			} else if (message) passkeyMessage = message;
-			passkeyBusy = false;
-		}
-	}
-
-	onMount(() => {
-		passkeysSupported = browserSupportsWebAuthn();
-	});
-
-	// starts the browser's passkey suggestions in the email field (sign-in only)
+	// the browser's passkey suggestions in the email field (sign-in only)
 	$effect(() => {
 		if (signingUp || sent) return;
-		void browserSupportsWebAuthnAutofill().then((ok) => {
-			if (ok) void passkeyLogin(true);
-		});
+		return passkey.autofill();
 	});
 
 	const heading = $derived(
@@ -99,7 +57,7 @@
 		{@const f = signup.fields}
 		<form
 			{...signup.enhance(async ({ submit }) => {
-				if (await submit()) sent = signup.result?.via ?? null;
+				if (await submit()) sent = signup.result?.channel ?? null;
 			})}
 			class="grid gap-4 rounded-xl border border-line bg-surface p-6 shadow-xs"
 		>
@@ -121,7 +79,7 @@
 		{@const f = requestLoginLink.fields}
 		<form
 			{...requestLoginLink.enhance(async ({ submit }) => {
-				if (await submit()) sent = requestLoginLink.result?.via ?? null;
+				if (await submit()) sent = requestLoginLink.result?.channel ?? null;
 			})}
 			class="grid gap-4 rounded-xl border border-line bg-surface p-6 shadow-xs"
 		>
@@ -129,22 +87,22 @@
 				<Alert tone="error">{issue.message}</Alert>
 			{/each}
 			{#if to}<input {...f.to.as('hidden', to)} />{/if}
-			<Field label="Email" issues={f.email.issues()}>
-				<Input {...f.email.as('email')} autocomplete="username webauthn" required />
+			<Field label="Email" issues={f.username.issues()}>
+				<Input {...f.username.as('email')} autocomplete="username webauthn" required />
 			</Field>
 			<Button type="submit" class="mt-1 w-full" disabled={!!requestLoginLink.pending}>
 				<MailIcon /> Email me a sign-in link
 			</Button>
 		</form>
 
-		{#if passkeysSupported}
+		{#if passkey.supported}
 			<div class="mt-4 grid gap-3">
-				{#if passkeyMessage}<Alert tone="error">{passkeyMessage}</Alert>{/if}
+				{#if passkey.error}<Alert tone="error">{passkey.error}</Alert>{/if}
 				<Button
 					variant="secondary"
 					class="w-full"
-					disabled={passkeyBusy}
-					onclick={() => passkeyLogin()}
+					disabled={passkey.pending}
+					onclick={passkey.login}
 				>
 					<FingerprintIcon /> Sign in with a passkey
 				</Button>

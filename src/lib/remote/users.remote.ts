@@ -7,9 +7,8 @@ import { db } from '#lib/server/db/app/index.js';
 import { mailAccount, user } from '#lib/server/db/app/schema.js';
 import { cache } from '#lib/server/db/cache/index.js';
 import { folder } from '#lib/server/db/cache/schema.js';
-import { createUser, emailFree, requireAdmin } from '#lib/server/auth.js';
-import { sendLoginLink, setUserEmail, signOutEverywhere } from '#lib/server/login-link.js';
-import { passkeyCounts, removeAllPasskeys } from '#lib/server/passkey.js';
+import { auth, createUser, emailFree, requireAdmin } from '#lib/server/auth.js';
+import { setUserEmail } from '#lib/server/login-link.js';
 import { getSetting, setSetting } from '#lib/server/settings.js';
 import { closeOps } from '#lib/server/mail/ops.js';
 import { stopSync } from '#lib/server/mail/sync.js';
@@ -24,7 +23,7 @@ export const listUsers = query(async () => {
 			.select({ id: user.id, email: user.email, name: user.name, role: user.role })
 			.from(user)
 			.orderBy(asc(user.createdAt)),
-		passkeyCounts()
+		auth.passkeys.counts()
 	]);
 	return rows.map((r) => ({ ...r, passkeys: passkeys.get(r.id) ?? 0 }));
 });
@@ -46,8 +45,8 @@ export const addUser = form(v.object({ email, name, role }), async (data, issue)
 	if (!(await emailFree(data.email))) invalid(issue.email('This email already has a login'));
 	await createUser(data);
 	void listUsers().refresh();
-	const { via } = await sendLoginLink(data.email, '/settings');
-	return { email: data.email, via };
+	const { channel } = await auth.sendLoginLink(data.email, '/settings');
+	return { email: data.email, channel };
 });
 
 /** Where a user's sign-in links go. Signs them out everywhere and tells the old address. */
@@ -69,7 +68,7 @@ export const setEmail = form(v.object({ id: v.string(), email }), async ({ id, e
 export const resetPasskeys = form(v.object({ id: v.string() }), async ({ id }) => {
 	const me = requireAdmin();
 	if (id === me.id) invalid('Remove your own passkeys under Settings');
-	await Promise.all([removeAllPasskeys(id), signOutEverywhere(id)]);
+	await Promise.all([auth.passkeys.removeAll(id), auth.signOutEverywhere(id)]);
 	void listUsers().refresh();
 });
 
